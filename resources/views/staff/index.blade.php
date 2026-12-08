@@ -19,7 +19,8 @@
                         {{ __('No staff members yet.') }}
                     </div>
                 @else
-                    <div class="overflow-x-auto">
+                    {{-- relative: keeps the absolutely positioned sr-only labels inside the scroll area on small screens (GOTCHA-001). --}}
+                    <div class="relative overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-200 text-sm">
                             <thead class="bg-gray-50">
                                 <tr>
@@ -35,7 +36,7 @@
                                     <tr>
                                         <td class="px-6 py-4 whitespace-nowrap text-gray-900">{{ $user->name }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap text-gray-700">{{ $user->email }}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-gray-700">{{ ucfirst($user->role->value) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-gray-700">{{ __(ucfirst($user->role->value)) }}</td>
                                         <td class="px-6 py-4 whitespace-nowrap">
                                             @if ($user->is_active)
                                                 <span class="text-green-700">{{ __('Active') }}</span>

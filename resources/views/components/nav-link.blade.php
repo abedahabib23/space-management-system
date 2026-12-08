@@ -1,11 +1,12 @@
 @props(['active'])
 
 @php
+// Top bar link. The active page is marked with a strip of floor tape along the bottom edge.
 $classes = ($active ?? false)
-            ? 'inline-flex items-center px-1 pt-1 border-b-2 border-indigo-400 text-sm font-medium leading-5 text-gray-900 focus:outline-hidden focus:border-indigo-700 transition duration-150 ease-in-out'
-            : 'inline-flex items-center px-1 pt-1 border-b-2 border-transparent text-sm font-medium leading-5 text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:outline-hidden focus:text-gray-700 focus:border-gray-300 transition duration-150 ease-in-out';
+            ? 'inline-flex items-center whitespace-nowrap border-b-[3px] border-tape px-1 pt-[3px] text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-tape'
+            : 'inline-flex items-center whitespace-nowrap border-b-[3px] border-transparent px-1 pt-[3px] text-sm font-medium text-sage transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-tape';
 @endphp
 
-<a {{ $attributes->merge(['class' => $classes]) }}>
+<a {{ $attributes->merge(['class' => $classes]) }} @if ($active ?? false) aria-current="page" @endif>
     {{ $slot }}
 </a>

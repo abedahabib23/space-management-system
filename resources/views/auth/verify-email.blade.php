@@ -12,13 +12,13 @@
         <form method="POST" action="{{ route('verification.send') }}">
             @csrf
 
-            <button type="submit" class="auth-button">{{ __('Resend verification email') }}</button>
+            <button type="submit" class="ui-button">{{ __('Resend verification email') }}</button>
         </form>
 
         <form method="POST" action="{{ route('logout') }}">
             @csrf
 
-            <button type="submit" class="auth-link">{{ __('Sign out') }}</button>
+            <button type="submit" class="ui-link">{{ __('Sign out') }}</button>
         </form>
     </div>
 </x-guest-layout>

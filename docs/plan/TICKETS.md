@@ -24,12 +24,12 @@
 | SM-003 ✓ | `role` + `is_active` on users, Gates | 0 | M | SM-001 | D-11 ✓ |
 | SM-004 ✓ | Admin seeder | 0 | S | SM-003 | — |
 | SM-005 ✓ | Staff management (Admin) | 0 | M | SM-002, SM-003 | — |
-| SM-101 | Subscribers table, model, factory | 1 | S | SM-003 | D-13 |
-| SM-102 | Create and edit subscriber | 1 | M | SM-101, SM-002 | D-13 |
-| SM-103 | Subscriber list, search, detail page | 1 | S | SM-101 | — |
-| SM-104 | Activate / deactivate subscriber (Admin) | 1 | S | SM-103 | — |
-| SM-201 | Plans table, model, factory | 2 | S | SM-003 | D-04 |
-| SM-202 | Plan screens (Admin writes, staff view) | 2 | M | SM-201, SM-002 | — |
+| SM-101 ✓ | Subscribers table, model, factory | 1 | S | SM-003 | D-13 |
+| SM-102 ✓ | Create and edit subscriber | 1 | M | SM-101, SM-002 | D-13 |
+| SM-103 ✓ | Subscriber list, search, detail page | 1 | S | SM-101 | — |
+| SM-104 ✓ | Activate / deactivate subscriber (Admin) | 1 | S | SM-103 | — |
+| SM-201 ✓ | Plans table, model, factory | 2 | S | SM-003 | D-04 |
+| SM-202 ✓ | Plan screens (Admin writes, staff view) | 2 | M | SM-201, SM-002 | — |
 | SM-301 | Subscriptions table + status enum + service transitions | 3 | M | SM-101, SM-201 | — |
 | SM-302 | Create subscription | 3 | M | SM-301 | D-06 |
 | SM-303 | Subscriptions on the subscriber page + near-expiry/expired lists | 3 | S | SM-302, SM-103 | D-15 |
@@ -73,7 +73,7 @@ Seed one Admin. The password is never committed.
 List, add and deactivate employees.
 *Done when:* an Employee gets 403 on every staff-management route; Employees still reach the other logged-in pages.
 
-## Phase 1 — Subscribers
+## Phase 1 — Subscribers ✓ (delivered 2026-12-08, report: `docs/subscribers/`)
 
 **SM-101 — Subscribers table, model, factory**
 `full_name`, `phone` (unique), `email` (nullable, unique), `notes`, `is_active`.
@@ -91,7 +91,7 @@ Search by name or phone, filter by active status, pagination; a detail page with
 Toggle `is_active`, no hard delete.
 *Done when:* an Employee gets 403.
 
-## Phase 2 — Plans
+## Phase 2 — Plans ✓ (delivered 2026-12-08, report: `docs/plans/`)
 
 **SM-201 — Plans table, model, factory**
 `name`, `price` `decimal(10,2)`, `duration_days`, `features` text, `max_freeze_days` (0 = no freezing), `is_active`.

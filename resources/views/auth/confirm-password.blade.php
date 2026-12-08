@@ -7,11 +7,11 @@
 
         <!-- Password -->
         <div>
-            <label for="password" class="auth-label">{{ __('Password') }}</label>
-            <input id="password" class="auth-input" type="password" name="password" required autofocus autocomplete="current-password">
+            <label for="password" class="ui-label">{{ __('Password') }}</label>
+            <input id="password" class="ui-input" type="password" name="password" required autofocus autocomplete="current-password">
             <x-input-error :messages="$errors->get('password')" class="mt-2 text-red-700!" />
         </div>
 
-        <button type="submit" class="auth-button w-full">{{ __('Confirm') }}</button>
+        <button type="submit" class="ui-button w-full">{{ __('Confirm') }}</button>
     </form>
 </x-guest-layout>

@@ -8,7 +8,7 @@ The owner asked for a restyle of the Auth pages, using the `frontend-design` ski
 
 ## 2. Edited files
 
-- `resources/css/app.css`: 6 theme colors (`pine`, `pine-soft`, `sage`, `tape`, `paper`, `rule`), the `.auth-label`, `.auth-input`, `.auth-button` and `.auth-link` component classes, and the desk fill-in animation, which is turned off under `prefers-reduced-motion`.
+- `resources/css/app.css`: 6 theme colors (`pine`, `pine-soft`, `sage`, `tape`, `paper`, `rule`), the `.ui-label`, `.ui-input`, `.ui-button` and `.ui-link` (named `.auth-*` at first; renamed 2026-12-08 when the app pages started using them) component classes, and the desk fill-in animation, which is turned off under `prefers-reduced-motion`.
 - `resources/views/layouts/guest.blade.php`: rewritten as a two-column layout with the floor-plan SVG (decorative, `aria-hidden`) and the optional `heading` and `intro` slots. The `<title>` now includes the page heading.
 - `resources/views/auth/login.blade.php`: new markup and copy. "Forgot password?" sits next to the Password label, and the button reads "Sign in".
 - `resources/views/auth/forgot-password.blade.php`: new markup and copy, plus a "Back to sign in" link.
@@ -38,7 +38,7 @@ Not applicable. Routes, controllers and requests are unchanged. The same routes 
 - **Font:** Instrument Sans, the app's existing font. No new font was added.
 - **Theme colors** live in `@theme` in `resources/css/app.css`, so they're available as normal utilities (`bg-pine`, `text-tape`…).
 - **The floor plan** is drawn inline in `layouts/guest.blade.php`. The desk grid comes from `$deskCols` × `$deskRows`, and `$taken` lists the filled desks in the order they animate. It's illustration, not live data.
-- **Adding a new guest page:** use `<x-guest-layout>` with `<x-slot:heading>` and `<x-slot:intro>`, and the `.auth-label`, `.auth-input`, `.auth-button` and `.auth-link` classes.
+- **Adding a new guest page:** use `<x-guest-layout>` with `<x-slot:heading>` and `<x-slot:intro>`, and the `.ui-label`, `.ui-input`, `.ui-button` and `.ui-link` (named `.auth-*` at first; renamed 2026-12-08 when the app pages started using them) classes.
 - **Accessibility:** focus rings are visible on inputs, buttons and links (checked with the keyboard), and every label has a `for` attribute. The decorative SVG is hidden from screen readers, and motion respects reduced-motion.
 
 ## 7. Debugging guide

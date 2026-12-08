@@ -19,7 +19,7 @@
 
                     <div>
                         <x-input-label for="email" :value="__('Email')" />
-                        <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email')" required autocomplete="off" />
+                        <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email')" required autocomplete="off" dir="ltr" />
                         <x-input-error class="mt-2" :messages="$errors->get('email')" />
                     </div>
 

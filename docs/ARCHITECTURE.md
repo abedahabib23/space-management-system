@@ -76,27 +76,31 @@ app/
 ├── Enums/UserRole.php
 ├── Http/Controllers/Controller.php      # base controller (shared)
 ├── Http/Controllers/Auth/*, ProfileController.php   # Breeze
-├── Http/Controllers/StaffController.php
+├── Http/Controllers/StaffController.php, SubscriberController.php, PlanController.php
 ├── Http/Middleware/EnsureUserIsActive.php
-├── Http/Requests/Auth/LoginRequest.php, ProfileUpdateRequest.php, Staff/*
-├── Models/User.php                      # the only model
+├── Http/Requests/Auth/LoginRequest.php, ProfileUpdateRequest.php, Staff/*, Subscriber/*, Plan/*
+├── Models/User.php, Subscriber.php, Plan.php
 ├── Providers/AppServiceProvider.php     # Gates (see §9)
-├── Services/StaffService.php
+├── Services/StaffService.php, SubscriberService.php, PlanService.php
 └── View/Components/{AppLayout,GuestLayout}.php
 bootstrap/app.php                        # routing, middleware, exception config
 bootstrap/providers.php                  # provider list
 config/                                  # stock config (auth: web session guard)
 database/
-├── factories/UserFactory.php
+├── factories/UserFactory.php, SubscriberFactory.php, PlanFactory.php
 ├── migrations/0001_01_01_00000{0,1,2}_*.php   # users/sessions, cache, jobs
 ├── migrations/2026_12_08_000000_add_role_and_is_active_to_users_table.php
+├── migrations/2026_12_08_000001_create_subscribers_table.php
+├── migrations/2026_12_08_000002_create_plans_table.php
 └── seeders/DatabaseSeeder.php, AdminSeeder.php
 resources/
 ├── css/app.css                          # Tailwind 4 entry
 ├── js/app.js                            # starts Alpine.js
-└── views/dashboard.blade.php, auth/, components/, layouts/, profile/, staff/
+└── views/dashboard.blade.php, auth/, components/, layouts/, profile/, staff/, subscribers/, plans/
 routes/web.php, routes/auth.php, routes/console.php
-tests/Feature, tests/Unit                # PHPUnit 12 example tests
+tests/Feature, tests/Unit                # PHPUnit 12
+├── Feature/Subscriber/, Feature/Database/SubscribersTableTest.php
+└── Unit/Subscriber/
 docs/FEATURE.md, docs/ARCHITECTURE.md
 ```
 
@@ -180,7 +184,7 @@ public function store(StoreTaskRequest $request, Project $project): RedirectResp
 
 ## 5. Service standards (Established)
 
-**Real example:** [`app/Services/StaffService.php`](../app/Services/StaffService.php) (`paginate()`, `create()`, `deactivate()`). Rules:
+**Real examples:** [`app/Services/StaffService.php`](../app/Services/StaffService.php) (`paginate()`, `create()`, `deactivate()`) and [`app/Services/SubscriberService.php`](../app/Services/SubscriberService.php) (`paginate(array $filters)` with search and status filters and `withQueryString()`, `create()`, `update()`, `activate()`, `deactivate()`). Flags such as `is_active` are set explicitly in the service, never mass-assigned from input. User text in `LIKE` patterns is escaped (`escape '!'`). Rules:
 - **Ownership:** a service owns its module's business logic and database work. It never renders views or redirects.
 - **Method names:** `paginateFor{Parent}()` or `paginate()`, `find()`, `create()`, `update()`, `delete()`. Typed parameters and return types; `@param array<string, mixed> $data` docblocks are allowed.
 - **Pagination:** return a `LengthAwarePaginator`. The default page size is `public const PER_PAGE = 30`.
@@ -229,21 +233,25 @@ class User extends Authenticatable
 }
 ```
 
-- **Mass assignment (Variation):** `User` uses the `#[Fillable]` / `#[Hidden]` attributes. The coding-agent template uses `protected $fillable = [...]`. **Both are accepted.** Never use `$guarded = []`.
+- **Mass assignment (Variation):** `User` uses the `#[Fillable]` / `#[Hidden]` attributes. [`app/Models/Subscriber.php`](../app/Models/Subscriber.php) uses `protected $fillable = [...]` (without `is_active`), like the coding-agent template. **Both are accepted.** Never use `$guarded = []`.
+- **Small static helpers (Established, `Subscriber::normalizePhone()`):** a pure value helper used by the Form Requests and the service may live on the model.
 - **Casts (Established):** use the `casts(): array` method, not the `$casts` property. Passwords use the `hashed` cast.
 - **Enum casts (Established):** `'role' => UserRole::class` inside `casts()` (`User`); new modules follow the same form (`'status' => TaskStatus::class`).
 - **Relationships (Adopted standard):** typed return values (`BelongsTo`, `HasMany`, `BelongsToMany`).
   - **Parent:** `public function project(): BelongsTo`.
   - **Ownership:** `public function creator(): BelongsTo { return $this->belongsTo(User::class, 'user_id'); }`.
   - Add only the relationships that are needed. Don't assume every entity has a creator or a parent.
-- **Relationships today:** `User` defines **none** (**Not implemented**).
+- **Relationships today:** `User`, `Subscriber` and `Plan` define **none** (**Not implemented**).
 - **Model responsibilities:** attributes, casts, relationships, and small scopes or accessors. No business workflows, and no default `$with`.
 
 ---
 
 ## 7. Form Request and validation standards (Established)
 
-**Real examples:** [`app/Http/Requests/Staff/StoreStaffRequest.php`](../app/Http/Requests/Staff/StoreStaffRequest.php) and [`DeactivateStaffRequest.php`](../app/Http/Requests/Staff/DeactivateStaffRequest.php); both re-check the `manage-staff` Gate in `authorize()`.
+**Real examples:** [`app/Http/Requests/Staff/StoreStaffRequest.php`](../app/Http/Requests/Staff/StoreStaffRequest.php) and [`DeactivateStaffRequest.php`](../app/Http/Requests/Staff/DeactivateStaffRequest.php); both re-check the `manage-staff` Gate in `authorize()`. [`app/Http/Requests/Subscriber/`](../app/Http/Requests/Subscriber/) adds:
+- **Input normalization** in `prepareForValidation()` (`StoreSubscriberRequest` / `UpdateSubscriberRequest` normalize `phone` before the rules run).
+- **Unique on update:** `Rule::unique('subscribers', 'phone')->ignore($this->route('subscriber'))`.
+- **Query-string filters:** `IndexSubscriberRequest` validates `search` / `status` and sets `$redirectRoute = 'subscribers.index'` so an invalid filter doesn't redirect back to itself.
 - **Naming:** `app/Http/Requests/{Entity}/Store{Entity}Request.php` and `Update{Entity}Request.php`.
 - **Validation:** the `rules()` method returns arrays of rules. Update requests use `sometimes` for optional fields.
 - **Lengths:** `max:` matches the column length (for example `string('title', 200)` → `max:200`).
@@ -269,6 +277,7 @@ public function rules(): array
 
 **Established today:**
 - **Layout:** Breeze [`resources/views/layouts/app.blade.php`](../resources/views/layouts/app.blade.php) (`<x-app-layout>`) is the single app layout, with `layouts/navigation.blade.php`; guest pages use `layouts/guest.blade.php`. Both load fonts with `@fonts` (self-hosted Instrument Sans). Breeze Blade components live in `resources/views/components/`.
+- **Visual system (2026-12-08):** theme colors `pine`, `pine-soft`, `sage`, `tape`, `paper` and `rule` (`@theme` in `resources/css/app.css`) and the `ui-*` component classes: `ui-label`, `ui-input`, `ui-textarea`, `ui-select`, `ui-button`, `ui-button-quiet`, `ui-button-danger`, `ui-link`, `ui-panel` (white surface, thin rule, no shadow) and `ui-desk` / `ui-desk-on` (active/inactive marker). The app layout (pine top bar, tape underline on the active link, headings on the paper background) and the auth and Subscribers pages use them. **New pages use the `ui-*` classes**, not the older Breeze components (`x-text-input`, `x-primary-button`…), which Staff, Profile and Dashboard still use until they're restyled. Wrap wide tables in `relative overflow-x-auto`: without `relative`, the `sr-only` labels inside escape the scroll area and widen the page on mobile.
 - There is no public landing page: `/` redirects to `/login` (`routes/web.php`). The stock `welcome.blade.php` was deleted on 2026-12-08.
 - [`resources/css/app.css`](../resources/css/app.css) is the Tailwind 4 entry (`@import 'tailwindcss'`, `@plugin '@tailwindcss/forms'`), with `@source` paths (incl. `../views`) and the `Instrument Sans` font set in `@theme`. There is no `tailwind.config.js` or `postcss.config.js`.
 - [`resources/js/app.js`](../resources/js/app.js) starts Alpine.js.
@@ -282,6 +291,11 @@ public function rules(): array
 - **Flash messages (Established):** the `success` session key, shown from the layout with `role="status"`.
 - **Validation errors (Established):** Breeze's per-field `<x-input-error :messages="$errors->get('field')" />`.
 - **Output:** escape with `{{ }}`. Use `{!! !!}` only for trusted HTML. No queries or business logic in Blade.
+- **Arabic and English (Established, 2026-12-08):** Arabic is the default and is shown right-to-left (`<html dir>` in both layouts, set from `app()->getLocale()`); see FEATURE.md C.10.
+  - Every visible string goes through `__()` / `trans_choice()` with the English text as the key, and gets an entry in `lang/ar.json` (Arabic plurals need 6 forms: 0 | 1 | 2 | 3–10 | 11–99 | 100+). New validation fields get an Arabic name in `lang/ar/validation.php` `attributes`.
+  - Flash messages stay English keys in controllers; the layout translates them where they are shown.
+  - Use logical Tailwind classes only (`ms-`/`me-`, `ps-`/`pe-`, `start-`/`end-`, `text-start`, `border-s`), never `ml-`/`mr-`/`left-`/`right-`/`text-left`.
+  - Keep phone numbers, prices and other Latin-digit values left-to-right with an inner `<span dir="ltr">` (on the cell or block itself it would left-align it), and `dir="ltr"` on email, phone and number inputs.
 - **JS and CSS:** go through the Vite entry points. Don't add another CSS framework. When Vue is installed, mount components from `resources/js/app.js` inside Blade pages (no Inertia, no Vue Router).
 - **Frontend → backend:** normal form posts and links. JSON endpoints only for explicit AJAX needs.
 
@@ -298,7 +312,7 @@ public function rules(): array
 **Authentication — standard:**
 - Follow Breeze's implementation and use the `web` guard. Never build a parallel auth system or a custom login.
 
-**Authorization — today (Established):** a `role` column on `users` (enum `admin`/`employee`) backed by `App\Enums\UserRole`, plus `is_active`. Six Admin-only Gates in `AppServiceProvider::boot()` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Real enforcement: `can:manage-staff` on the staff route group, a Gate re-check in the Staff Form Requests, and `@can('manage-staff')` for the menu link. No Policies yet.
+**Authorization — today (Established):** a `role` column on `users` (enum `admin`/`employee`) backed by `App\Enums\UserRole`, plus `is_active`. Six Admin-only Gates in `AppServiceProvider::boot()` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Real enforcement: `can:manage-staff` on the staff route group, a Gate re-check in the Staff Form Requests, and `@can('manage-staff')` for the menu link. `toggle-subscriber` is enforced the same way: `can:toggle-subscriber` on the activate / deactivate route group, a re-check in `ToggleSubscriberRequest::authorize()`, and `@can('toggle-subscriber')` around the buttons on `subscribers/show`. The other subscriber routes need only `auth` (both roles). `manage-plans` is enforced the same way: `can:manage-plans` on the plans write route group (create, store, edit, update, activate, deactivate), a re-check in `StorePlanRequest`/`UpdatePlanRequest`/`TogglePlanRequest::authorize()`, and `@can('manage-plans')` around the write controls on `plans/index` and `plans/show`; `plans.index` and `plans.show` need only `auth`. No Policies yet.
 
 **Authorization — standard (Adopted):**
 - **Use native Laravel Gates and Policies only. No external permission packages.**
@@ -327,6 +341,9 @@ public function rules(): array
 | `0001_01_01_000001_create_cache_table.php` | `cache`, `cache_locks` |
 | `0001_01_01_000002_create_jobs_table.php` | `jobs`, `job_batches`, `failed_jobs` |
 | `2026_12_08_000000_add_role_and_is_active_to_users_table.php` | `users.role` (enum, literal values), `users.is_active` |
+| `2026_12_08_000001_create_subscribers_table.php` | `subscribers` (unique `phone`, nullable unique `email`, indexed `is_active`) |
+| `2026_12_08_000002_create_plans_table.php` | `plans` (unique `name`, `decimal(10,2)` `price`, `max_freeze_days` default 0, indexed `is_active`) |
+| `2026_12_08_000003_add_case_insensitive_unique_name_to_plans_table.php` | `plans`: unique expression index `plans_name_lower_unique` on `lower(name)` (raw SQL; works on PostgreSQL and SQLite) |
 
 **Conventions:**
 - **Tables (Established):** plural `snake_case` (`users`, `job_batches`).
@@ -434,6 +451,13 @@ The **Staff** module (Phase 0) is the first real, standalone module:
 - service: [`app/Services/StaffService.php`](../app/Services/StaffService.php);
 - model and enum: `App\Models\User`, [`app/Enums/UserRole.php`](../app/Enums/UserRole.php); migration `2026_12_08_000000_add_role_and_is_active_to_users_table.php`;
 - views: `resources/views/staff/{index,create}.blade.php` on `<x-app-layout>`.
+
+The **Subscriber** module (Phase 1) is the full CRUD-plus-search example (no delete):
+- routes: `Route::resource('subscribers', …)->except(['destroy'])` inside `auth`, plus `subscribers.activate` / `subscribers.deactivate` inside `['auth', 'can:toggle-subscriber']`;
+- controller: [`app/Http/Controllers/SubscriberController.php`](../app/Http/Controllers/SubscriberController.php) (`index → create → store → show → edit → update`, then `activate` / `deactivate`; `show` / `edit` use the route-bound model without re-fetching);
+- Form Requests: [`app/Http/Requests/Subscriber/`](../app/Http/Requests/Subscriber/) (`Index`, `Store`, `Update`, `Toggle`);
+- service: [`app/Services/SubscriberService.php`](../app/Services/SubscriberService.php); model and factory: `App\Models\Subscriber`, `Database\Factories\SubscriberFactory`; migration `2026_12_08_000001_create_subscribers_table.php`;
+- views: `resources/views/subscribers/{index,create,edit,show}.blade.php` (GET search form refilled from the validated filters, paginator `links()`).
 
 For parent-child modules, also see the coding-agent templates (`Task` under `Project`) in [`.claude/agents/coding-agent.md`](../.claude/agents/coding-agent.md).
 

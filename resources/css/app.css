@@ -7,7 +7,7 @@
 @source '../views';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Instrument Sans', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
     /* Auth pages: a floor plan drawn in pine ink, desks marked with floor tape. */
@@ -20,20 +20,56 @@
 }
 
 @layer components {
-    .auth-label {
+    .ui-label {
         @apply block text-sm font-medium text-pine;
     }
 
-    .auth-input {
+    .ui-input {
         @apply mt-1.5 block h-11 w-full rounded-md border-rule bg-white px-3 text-[15px] text-pine shadow-none placeholder:text-gray-400 focus:border-pine focus:ring-2 focus:ring-pine/25;
     }
 
-    .auth-button {
+    .ui-button {
         @apply inline-flex h-11 items-center justify-center rounded-md bg-pine px-5 text-[15px] font-semibold text-white transition-colors hover:bg-pine-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
     }
 
-    .auth-link {
+    .ui-link {
         @apply rounded-sm text-sm font-medium text-pine underline decoration-rule underline-offset-4 hover:decoration-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-pine;
+    }
+
+    /* Multi-line and select variants of .ui-input. */
+    .ui-textarea {
+        @apply mt-1.5 block w-full rounded-md border-rule bg-white px-3 py-2.5 text-[15px] leading-relaxed text-pine shadow-none focus:border-pine focus:ring-2 focus:ring-pine/25;
+    }
+
+    .ui-select {
+        @apply mt-1.5 block h-11 w-full rounded-md border-rule bg-white pe-10 ps-3 text-[15px] text-pine shadow-none focus:border-pine focus:ring-2 focus:ring-pine/25;
+    }
+
+    /* The forms plugin always draws the arrow on the right; in Arabic it belongs on the left (the padding is already logical). */
+    [dir='rtl'] .ui-select {
+        background-position: left 0.5rem center;
+    }
+
+    .ui-button-quiet {
+        @apply inline-flex h-11 items-center justify-center rounded-md border border-rule bg-white px-5 text-[15px] font-semibold text-pine transition-colors hover:border-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+    }
+
+    .ui-button-danger {
+        @apply inline-flex h-11 items-center justify-center rounded-md border border-red-700/40 bg-white px-5 text-[15px] font-semibold text-red-800 transition-colors hover:border-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+    }
+
+    /* A white surface on the paper background: thin rule, no shadow. */
+    .ui-panel {
+        @apply rounded-lg border border-rule bg-white;
+    }
+
+    /* Subscriber status, drawn like a desk on the login floor plan: taken (tape) or free (outline). */
+    .ui-desk {
+        @apply inline-block h-2.5 w-4 shrink-0 rounded-[2px] border border-sage;
+    }
+
+    .ui-desk-on {
+        @apply border-tape bg-tape;
     }
 
     .plan-desk-on {
@@ -52,4 +88,12 @@
     .plan-desk-on {
         animation: none;
     }
+}
+
+/*
+ * Arabic letters join, so letter-spacing (tracking-*) pulls words apart. Turned off for Arabic pages.
+ * Left outside any layer on purpose: unlayered rules win over Tailwind's utilities.
+ */
+:lang(ar) {
+    letter-spacing: normal !important;
 }

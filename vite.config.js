@@ -12,6 +12,13 @@ export default defineConfig({
                 bunny('Instrument Sans', {
                     weights: [400, 500, 600],
                 }),
+                // Arabic letters: Instrument Sans has none. Not preloaded; the browser
+                // downloads it only when a page shows Arabic text (unicode-range).
+                bunny('IBM Plex Sans Arabic', {
+                    weights: [400, 500, 600],
+                    subsets: ['arabic'],
+                    preload: false,
+                }),
             ],
         }),
         tailwindcss(),

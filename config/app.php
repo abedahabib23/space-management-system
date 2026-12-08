@@ -16,6 +16,25 @@ return [
     'name' => env('APP_NAME', 'Laravel'),
 
     /*
+    | The app's single currency (SRS §4.1), shown next to every amount.
+    | Set by the owner on 2026-12-08.
+    */
+
+    'currency' => 'ILS',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Interface languages
+    |--------------------------------------------------------------------------
+    |
+    | The languages staff can switch between (top bar and sign-in page).
+    | Arabic is the default and is shown right-to-left. Set 2026-12-08.
+    |
+    */
+
+    'locales' => ['ar', 'en'],
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
@@ -78,7 +97,7 @@ return [
     |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    'locale' => env('APP_LOCALE', 'ar'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 

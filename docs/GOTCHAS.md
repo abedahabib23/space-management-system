@@ -9,4 +9,24 @@ This file records errors whose cause was **not obvious**: a cause far from where
 
 ## Entries
 
-_None yet._
+### GOTCHA-001 — Page scrolls sideways on mobile although the table is in `overflow-x-auto`
+
+- **Date / feature:** 2026-12-08, Subscribers list (`resources/views/subscribers/index.blade.php`).
+- **Symptom:** on a 375 px screen the whole page could be panned sideways; `document.documentElement.scrollWidth` was 828 while `document.body.scrollWidth` was 375.
+- **Cause:** the Edit link in each row contains a `<span class="sr-only">`, and Tailwind's `sr-only` is `position: absolute`. With no positioned ancestor, its containing block is the page, not the scroll wrapper, so `overflow-x-auto` doesn't clip it and it widens the document.
+- **Fix:** add `relative` to the scroll wrapper (`<div class="relative overflow-x-auto">`). Verified in the browser: `scrollWidth` went from 828 to 375.
+- **Also fixed:** `resources/views/staff/index.blade.php` had the same pattern. Its `scrollWidth` went from 608 to 375 with the same change, also verified in the browser.
+
+### GOTCHA-002 — In Arabic (RTL) the select arrow covers the selected text
+
+- **Date / feature:** 2026-12-08, Arabic/English interface (`resources/css/app.css`, `.ui-select`).
+- **Symptom:** with `<html dir="rtl">`, the status filter showed "الكل" with the dropdown arrow drawn on top of it, on the right.
+- **Cause:** `@tailwindcss/forms` always places the arrow with `background-position: right …`, whatever the direction. `.ui-select` already used logical padding (`pe-10` = left in RTL), so the text sat on the right, right under the arrow.
+- **Fix:** `[dir='rtl'] .ui-select { background-position: left 0.5rem center; }` in the components layer. Verified in the browser: the arrow moved to the left and the text no longer overlaps.
+
+### GOTCHA-003 — `dir="ltr"` on a table cell or block left-aligns it on Arabic pages
+
+- **Date / feature:** 2026-12-08, Arabic/English interface (phone column in `subscribers/index`, phone in `subscribers/show`, price in `plans/show`).
+- **Symptom:** on Arabic pages the phone number or price sat on the left while its heading was on the right.
+- **Cause:** `dir` changes the element's own `text-align: start`, so a `<td dir="ltr">` or `<p dir="ltr">` aligns left in an RTL page. The values need `dir="ltr"` only so the digits and the "ILS" code keep their order.
+- **Fix:** put `dir="ltr"` on an inner `<span>` around the value (it isolates the text without changing the block's alignment). Verified in the browser.

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -69,8 +69,11 @@
             </aside>
 
             {{-- Form column --}}
-            <main class="flex min-h-screen flex-col px-6 py-10 sm:px-12 lg:min-h-0 lg:justify-center lg:px-20">
-                <p class="text-lg font-semibold tracking-tight lg:hidden">{{ config('app.name', 'Laravel') }}</p>
+            <main class="relative flex min-h-screen flex-col px-6 py-10 sm:px-12 lg:min-h-0 lg:justify-center lg:px-20">
+                <div class="flex items-center justify-between gap-4 lg:absolute lg:end-20 lg:top-10">
+                    <p class="text-lg font-semibold tracking-tight lg:hidden">{{ config('app.name', 'Laravel') }}</p>
+                    <x-locale-switch class="text-pine underline decoration-rule underline-offset-4 hover:decoration-pine focus-visible:ring-pine" />
+                </div>
 
                 <div class="mt-16 w-full max-w-sm lg:mt-0">
                     @isset($heading)

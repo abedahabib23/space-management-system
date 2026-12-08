@@ -31,6 +31,9 @@
 | Private file serving / upload via signed URLs | Framework routes for the `local` disk, enabled by `'serve' => true` | Implemented (framework, unused by app code) | `config/filesystems.php` |
 | User accounts | Breeze staff login (no registration), profile, `role` / `is_active`, Admin-only Gates, inactive-user block, `AdminSeeder` | Implemented | `app/Models/User.php`, `routes/auth.php`, `app/Http/Middleware/EnsureUserIsActive.php`, `app/Providers/AppServiceProvider.php` |
 | Staff management | Admin lists staff, creates employees, deactivates employees | Implemented (no edit, reactivate or admin promotion) | `app/Http/Controllers/StaffController.php`, `app/Services/StaffService.php`, `resources/views/staff/*` |
+| Subscribers | Staff list (search by name or phone, filter by status), add, view and edit subscribers; Admin activates / deactivates | Implemented (no delete; subscriptions and payments not built yet) | `app/Http/Controllers/SubscriberController.php`, `app/Services/SubscriberService.php`, `app/Models/Subscriber.php`, `resources/views/subscribers/*` |
+| Interface language | Arabic (default, right-to-left) and English for every page and message; a switch in the top bar and on the sign-in pages, remembered in a cookie | Implemented | `app/Http/Middleware/SetLocale.php`, `app/Http/Controllers/LocaleController.php`, `lang/ar.json`, `lang/ar/*.php`, `resources/views/components/locale-switch.blade.php` |
+| Plans | All staff list (filter by status) and view plans; Admin adds, edits, activates / deactivates | Implemented (no delete; not used by subscriptions yet) | `app/Http/Controllers/PlanController.php`, `app/Services/PlanService.php`, `app/Models/Plan.php`, `resources/views/plans/*` |
 | Database-backed sessions, cache and queue | Tables and config so sessions, cache and queued jobs use the database | Implemented (infrastructure only) | `database/migrations/*`, `config/session.php`, `config/cache.php`, `config/queue.php` |
 | `inspire` console command | Artisan command that prints a quote | Implemented (stock) | `routes/console.php` |
 | Space management domain | Spaces, bookings, etc. | Not implemented (no code, routes, models or tables) | — |
@@ -138,7 +141,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 | POST | `confirm-password` | — | `Auth\ConfirmablePasswordController@store` | `web`, `auth` |
 | PUT | `password` | `password.update` | `Auth\PasswordController@update` | `web`, `auth` |
 | POST | `logout` | `logout` | `Auth\AuthenticatedSessionController@destroy` | `web`, `auth` |
-| GET, HEAD | `dashboard` | `dashboard` | Closure (`routes/web.php:11`) | `web`, `auth`, `verified` |
+| GET, HEAD | `dashboard` | `dashboard` | Closure (`routes/web.php:13`) | `web`, `auth`, `verified` |
 | GET, HEAD | `profile` | `profile.edit` | `ProfileController@edit` | `web`, `auth` |
 | PATCH | `profile` | `profile.update` | `ProfileController@update` | `web`, `auth` |
 
@@ -168,7 +171,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 - Every web request: `web` group → `EnsureUserIsActive` → if the user is inactive: logout, invalidate the session, regenerate the CSRF token, redirect to `login` with "Your account is inactive.". No extra queries (it uses the already-resolved user).
 - First Admin: `php artisan db:seed` → `AdminSeeder` → throws a `RuntimeException` for missing keys, an invalid email or a weak password; lowercases the email; does nothing (warning) if the email already exists.
 
-**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7) and reserved for later phases (`manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`).
+**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); the rest are reserved for later phases (`cancel-subscription`, `void-payment`, `view-payment-totals`).
 
 **8. Tests**
 - `tests/Feature/Auth/AuthenticationTest.php` (incl. inactive login fails generically, admin logs in, guests redirected from `/dashboard`, `/profile`, `/staff`, `/staff/create`), `RegistrationTest.php` (`GET`/`POST /register` → 404), `EnsureUserIsActiveTest.php`, `GatesTest.php`, and the Breeze-generated `EmailVerificationTest.php`, `PasswordConfirmationTest.php`, `PasswordResetTest.php`, `PasswordUpdateTest.php`.
@@ -215,7 +218,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 
 **1. Description** — The Admin manages staff accounts: a paginated list of all users, creating an Employee, and deactivating an Employee. New accounts are always active Employees; the role never comes from input. Only Employees can be deactivated, and never yourself. Editing staff, reactivation and adding or promoting an Admin are **not implemented**.
 
-**2. Routes** — `routes/web.php:20-23`:
+**2. Routes** — `routes/web.php:22-25`:
 
 | Method | URI | Route Name | Controller | Middleware |
 |---|---|---|---|---|
@@ -242,18 +245,116 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 
 ---
 
+### C.8 Subscribers
+
+**1. Description** — Any signed-in staff member (Admin or Employee) lists, searches, adds, views and edits subscribers. The list is paginated (30 per page, newest first) and searchable by name (case-insensitive) or phone, with an Active / Inactive filter. Phones are normalized before validation (spaces, `-`, `.`, `(`, `)` removed) and must be unique; email is optional and unique, and is trimmed and lowercased before validation (so `Ali@Gmail.com` is saved as `ali@gmail.com`). New subscribers are always active; `is_active` never comes from input. Only the Admin can activate or deactivate (`toggle-subscriber`). There is **no delete**. The subscriber page shows empty "Subscriptions" and "Payments" sections; those modules are **not implemented** yet.
+
+**2. Routes** — `routes/web.php:27-34`:
+
+| Method | URI | Route Name | Controller | Middleware |
+|---|---|---|---|---|
+| GET, HEAD | `subscribers` | `subscribers.index` | `SubscriberController@index` | `web`, `auth` |
+| GET, HEAD | `subscribers/create` | `subscribers.create` | `SubscriberController@create` | `web`, `auth` |
+| POST | `subscribers` | `subscribers.store` | `SubscriberController@store` | `web`, `auth` |
+| GET, HEAD | `subscribers/{subscriber}` | `subscribers.show` | `SubscriberController@show` | `web`, `auth` |
+| GET, HEAD | `subscribers/{subscriber}/edit` | `subscribers.edit` | `SubscriberController@edit` | `web`, `auth` |
+| PUT, PATCH | `subscribers/{subscriber}` | `subscribers.update` | `SubscriberController@update` | `web`, `auth` |
+| PATCH | `subscribers/{subscriber}/activate` | `subscribers.activate` | `SubscriberController@activate` | `web`, `auth`, `can:toggle-subscriber` |
+| PATCH | `subscribers/{subscriber}/deactivate` | `subscribers.deactivate` | `SubscriberController@deactivate` | `web`, `auth`, `can:toggle-subscriber` |
+
+**3. Related Files**
+- Controller: `app/Http/Controllers/SubscriberController.php` (thin; `show` / `edit` use the route-bound model).
+- Service: `app/Services/SubscriberService.php` — `paginate($filters)` (selects `id`, `full_name`, `phone`, `email`, `is_active`; name search with `lower(full_name) like ? escape '!'` and escaped wildcards; phone search only when the normalized term is digits with an optional leading `+`; `withQueryString()`), `create()` (sets `is_active` = true), `update()`, `activate()`, `deactivate()`.
+- Model: `app/Models/Subscriber.php` (`$fillable` without `is_active`; `is_active` boolean cast; `normalizePhone()`). Factory: `database/factories/SubscriberFactory.php` (`inactive()` state).
+- Requests: `app/Http/Requests/Subscriber/IndexSubscriberRequest.php` (`search` max 100, `status` in `active`/`inactive`; invalid filters redirect to `subscribers.index`), `StoreSubscriberRequest.php` / `UpdateSubscriberRequest.php` (phone normalized in `prepareForValidation()`, `regex:/^\+?[0-9]{7,15}$/`, unique phone and email; Update uses `sometimes` and `ignore()` the current subscriber), `ToggleSubscriberRequest.php` (re-checks `toggle-subscriber`).
+- Views: `resources/views/subscribers/{index,create,edit,show}.blade.php`. The "Subscribers" menu link in `resources/views/layouts/navigation.blade.php` is shown to all staff.
+
+**4. Database** — `subscribers` (see E). Single writes, no transaction.
+
+**5. Technical Stack** — Blade with Breeze components, Form Requests, a service, a Gate.
+
+**6. Workflow** — `POST /subscribers` → `web` + `EnsureUserIsActive` → `auth` → `StoreSubscriberRequest` (normalize phone, validate) → `SubscriberController@store` → `SubscriberService::create()` → redirect to `subscribers.index` with "Subscriber Created Successfully". `PUT /subscribers/{subscriber}` follows the same path with `UpdateSubscriberRequest` → "Subscriber Updated Successfully". `PATCH /subscribers/{subscriber}/deactivate` (or `activate`) → `can:toggle-subscriber` → `ToggleSubscriberRequest` → `SubscriberService::deactivate()` → redirect to `subscribers.show` with "Subscriber Deactivated Successfully" / "Subscriber Activated Successfully".
+
+**7. Dependencies** — User Accounts (C.4): `auth`, `EnsureUserIsActive`, the `toggle-subscriber` Gate, the Breeze layout.
+
+**8. Tests** — `tests/Feature/Subscriber/SubscriberManagementTest.php`, `tests/Feature/Subscriber/SubscriberSearchTest.php`, `tests/Feature/Database/SubscribersTableTest.php`, `tests/Unit/Subscriber/SubscriberPhoneNormalizationTest.php`.
+
+---
+
+### C.9 Plans
+
+**1. Description** — Any signed-in staff member (Admin or Employee) lists and views membership plans. The list is paginated (30 per page, ordered by name, then id) with an Active / Inactive filter. Only the Admin (`manage-plans`) adds, edits, activates and deactivates plans; the "Add plan" and "Edit" controls are hidden from Employees. A plan has a `name` that is unique regardless of case ("Gold" and "gold" are the same name; enforced by `Plan::nameTaken()` and the `plans_name_lower_unique` index on `lower(name)`), a `price` (0 to 99,999,999.99, at most 2 decimals, shown with the currency `config('app.currency')` = `ILS`), a `duration_days` (1 to 3650), a `max_freeze_days` (0 = no freezing, never more than the duration) and optional free-text `features` (one per line, max 2000 characters, always escaped; the plan page lists one feature per line and the list previews the first three). All fields are required on update too, so `max_freeze_days ≤ duration_days` always holds. New plans are always active; `is_active` never comes from input. There is **no delete**. Plans aren't used by any other module yet (subscriptions are **not implemented**).
+
+**2. Routes** — `routes/web.php:36-45`. The write group is registered **before** the read group; otherwise `plans/{plan}` (show) would match `plans/create`.
+
+| Method | URI | Route Name | Controller | Middleware |
+|---|---|---|---|---|
+| GET, HEAD | `plans` | `plans.index` | `PlanController@index` | `web`, `auth` |
+| GET, HEAD | `plans/create` | `plans.create` | `PlanController@create` | `web`, `auth`, `can:manage-plans` |
+| POST | `plans` | `plans.store` | `PlanController@store` | `web`, `auth`, `can:manage-plans` |
+| GET, HEAD | `plans/{plan}` | `plans.show` | `PlanController@show` | `web`, `auth` |
+| GET, HEAD | `plans/{plan}/edit` | `plans.edit` | `PlanController@edit` | `web`, `auth`, `can:manage-plans` |
+| PUT, PATCH | `plans/{plan}` | `plans.update` | `PlanController@update` | `web`, `auth`, `can:manage-plans` |
+| PATCH | `plans/{plan}/activate` | `plans.activate` | `PlanController@activate` | `web`, `auth`, `can:manage-plans` |
+| PATCH | `plans/{plan}/deactivate` | `plans.deactivate` | `PlanController@deactivate` | `web`, `auth`, `can:manage-plans` |
+
+**3. Related Files**
+- Controller: `app/Http/Controllers/PlanController.php` (thin; `show` / `edit` use the route-bound model).
+- Service: `app/Services/PlanService.php` — `paginate($filters)` (selects `id`, `name`, `price`, `duration_days`, `max_freeze_days`, `features`, `is_active`; status filter; `orderBy('name')->orderBy('id')`; `withQueryString()`), `create()` (sets `is_active` = true), `update()`, `activate()`, `deactivate()`.
+- Model: `app/Models/Plan.php` (`$fillable` without `is_active`; casts `price` `decimal:2` (a string such as `"25.50"`), `duration_days` / `max_freeze_days` integer, `is_active` boolean; no relationships). Factory: `database/factories/PlanFactory.php` (unique name, price as a 2-decimal string, duration 30/90/180/365, freeze 0–14, `inactive()` state).
+- Requests: `app/Http/Requests/Plan/IndexPlanRequest.php` (`status` in `active`/`inactive`; invalid filters redirect to `plans.index`), `StorePlanRequest.php` / `UpdatePlanRequest.php` (re-check `manage-plans`; `name` unique regardless of case through a closure calling `Plan::nameTaken()` (Update ignores the current plan), `price` `numeric|decimal:0,2|min:0|max:99999999.99`, `duration_days` `integer|min:1|max:3650`, `max_freeze_days` `integer|min:0|lte:duration_days`, `features` nullable max 2000), `TogglePlanRequest.php` (re-checks `manage-plans`).
+- Views: `resources/views/plans/{index,create,edit,show}.blade.php`, `plans/partials/fields.blade.php` and `plans/partials/freeze-bar.blade.php` (decorative bar: freeze allowance as a share of the duration). The "Plans" menu link in `resources/views/layouts/navigation.blade.php` is shown to all staff.
+
+**4. Database** — `plans` (see E). Single writes, no transaction.
+
+**5. Technical Stack** — Blade with the `ui-*` visual system, Form Requests, a service, a Gate.
+
+**6. Workflow** — `POST /plans` → `web` + `EnsureUserIsActive` → `auth` → `can:manage-plans` → `StorePlanRequest` → `PlanController@store` → `PlanService::create()` → redirect to `plans.index` with "Plan Created Successfully". `PUT /plans/{plan}` follows the same path with `UpdatePlanRequest` → "Plan Updated Successfully" (redirect to `plans.index`). `PATCH /plans/{plan}/deactivate` (or `activate`) → `can:manage-plans` → `TogglePlanRequest` → `PlanService::deactivate()` → redirect to `plans.show` with "Plan Deactivated Successfully" / "Plan Activated Successfully".
+
+**7. Dependencies** — User Accounts (C.4): `auth`, `EnsureUserIsActive`, the `manage-plans` Gate, the Breeze layout. No other module depends on Plans yet.
+
+**8. Tests** — `tests/Feature/Plan/PlanManagementTest.php`, `tests/Feature/Plan/PlanListTest.php`, `tests/Feature/Database/PlansTableTest.php`.
+
+---
+
+### C.10 Interface Language (Arabic / English)
+
+**1. Description** — Every page and message is available in Arabic and English. Arabic is the default (`config('app.locale')` = `ar` unless `APP_LOCALE` says otherwise) and is laid out right-to-left (`<html dir="rtl">` in both layouts). Anyone, guest or staff, can switch with the button in the top bar or on the sign-in pages; the choice is kept in a `locale` cookie for 5 years, so it survives sign-out. No database change.
+
+**2. Routes**
+
+| Method | URI | Route Name | Controller | Middleware |
+|---|---|---|---|---|
+| POST | `locale` | `locale.update` | `LocaleController` (invokable) | `web` |
+
+**3. Related Files**
+- Config: `config/app.php` — `locales` (`['ar', 'en']`), `locale` default `ar`; `.env.example` `APP_LOCALE=ar`.
+- Middleware: `app/Http/Middleware/SetLocale.php`, appended to the `web` group **before** `EnsureUserIsActive` (`bootstrap/app.php`), so its message is translated. An unsupported cookie value is ignored.
+- Request / controller: `app/Http/Requests/Locale/UpdateLocaleRequest.php` (`locale` in `app.locales`), `app/Http/Controllers/LocaleController.php` (forever cookie, redirect back).
+- Translations: `lang/ar.json` (all view text, roles, flash messages, pagination words; Arabic plurals have 6 forms), `lang/ar/{auth,passwords,pagination,validation}.php` (validation field names under `attributes`). English uses the keys themselves and Laravel's built-in files.
+- Views: `resources/views/components/locale-switch.blade.php`; `layouts/app.blade.php` translates `session('success')` where it is shown (controllers keep the English key); phone numbers, prices and email inputs are kept left-to-right with `dir="ltr"`.
+- Styles: `IBM Plex Sans Arabic` (Bunny, `arabic` subset, not preloaded) after Instrument Sans in `--font-sans`; `:lang(ar)` turns letter-spacing off (`resources/css/app.css`).
+
+**4. Database** — None.
+
+**5. Dependencies** — Used by every page. Tests run in English (`phpunit.xml` `APP_LOCALE=en`).
+
+**6. Tests** — `tests/Feature/LocaleTest.php`.
+
+---
+
 ## D. Shared Components
 
 | Component | Implementation |
 |---|---|
 | Authentication | Laravel Breeze (Blade) on the `web` session guard, Eloquent `users` provider. No registration. See C.4. |
-| Authorization | Six Admin-only Gates in `app/Providers/AppServiceProvider.php:24-29` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`. No policies. |
-| Middleware | `App\Http\Middleware\EnsureUserIsActive`, appended to the `web` group in `bootstrap/app.php:16`: logs out inactive users on every web request. Otherwise framework defaults. |
+| Authorization | Six Admin-only Gates in `app/Providers/AppServiceProvider.php:24-29` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8) and `manage-plans` (C.9). No policies. |
+| Middleware | `App\Http\Middleware\SetLocale` then `App\Http\Middleware\EnsureUserIsActive`, appended to the `web` group in `bootstrap/app.php`: sets the interface language (C.10), and logs out inactive users on every web request. Otherwise framework defaults. |
 | Exception handling | `bootstrap/app.php` renders exceptions as JSON when the path matches `api/*` or the request expects JSON. No `api/*` routes exist yet. |
 | Service providers | `app/Providers/AppServiceProvider.php` (Gates in `boot`), registered in `bootstrap/providers.php`. |
 | Base controller | `app/Http/Controllers/Controller.php` (empty abstract class). |
 | Shared layouts / Blade components | Breeze `resources/views/layouts/app.blade.php` (the single app layout; shows the `success` flash with `role="status"`), `layouts/guest.blade.php`, `layouts/navigation.blade.php`, 13 components in `resources/views/components/` (e.g. `x-input-error`, `x-primary-button`), and `app/View/Components/{AppLayout,GuestLayout}.php`. Fonts through `@fonts`. |
-| Common services / actions / repositories | Not implemented. Per-module services only (`app/Services/StaffService.php`). |
+| Common services / actions / repositories | Not implemented. Per-module services only (`app/Services/StaffService.php`, `app/Services/SubscriberService.php`, `app/Services/PlanService.php`). |
 
 ---
 
@@ -262,6 +363,8 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 | Table | Model | Created in | Notes |
 |---|---|---|---|
 | `users` | `App\Models\User` | `0001_01_01_000000_create_users_table.php`; `role`, `is_active` added in `2026_12_08_000000_add_role_and_is_active_to_users_table.php` | Unique `email`; `role` enum `admin`/`employee` (default `employee`); `is_active` boolean (default `true`) |
+| `subscribers` | `App\Models\Subscriber` | `2026_12_08_000001_create_subscribers_table.php` | `full_name`; unique `phone` (16, normalized); nullable unique `email`; nullable `notes` (text); `is_active` boolean (default `true`, indexed) |
+| `plans` | `App\Models\Plan` | `2026_12_08_000002_create_plans_table.php` | Unique `name`; `price` decimal(10,2); `duration_days` unsigned int; nullable `features` (text); `max_freeze_days` unsigned int (default `0`); `is_active` boolean (default `true`, indexed) |
 | `password_reset_tokens` | — | `0001_01_01_000000_create_users_table.php` | Primary key `email`; used by the Breeze password reset |
 | `sessions` | — | same | `user_id` indexed, no FK constraint |
 | `cache`, `cache_locks` | — | `0001_01_01_000001_create_cache_table.php` | Database cache store |
@@ -292,14 +395,27 @@ Output of `php artisan route:list`:
 
 | Feature | Method | URI | Name | Handler |
 |---|---|---|---|---|
-| Welcome page | GET, HEAD | `/` | — | Closure (`routes/web.php:7`) |
-| User accounts | GET, HEAD | `dashboard` | `dashboard` | Closure (`routes/web.php:11`) |
+| Root redirect | GET, HEAD | `/` | — | `Route::redirect` → `/login` (`routes/web.php:12`) |
+| Interface language | POST | `locale` | `locale.update` | `LocaleController` |
+| User accounts | GET, HEAD | `dashboard` | `dashboard` | Closure (`routes/web.php:13`) |
 | User accounts | GET, HEAD / PATCH | `profile` | `profile.edit` / `profile.update` | `ProfileController` |
 | User accounts | various | `login`, `logout`, `forgot-password`, `reset-password`, `verify-email`, `email/verification-notification`, `confirm-password`, `password` | see C.4 | `Auth\*` controllers (`routes/auth.php`) |
 | Staff management | GET, HEAD | `staff` | `staff.index` | `StaffController@index` |
 | Staff management | GET, HEAD | `staff/create` | `staff.create` | `StaffController@create` |
 | Staff management | POST | `staff` | `staff.store` | `StaffController@store` |
 | Staff management | PATCH | `staff/{user}/deactivate` | `staff.deactivate` | `StaffController@deactivate` |
+| Subscribers | GET, HEAD / POST | `subscribers` | `subscribers.index` / `subscribers.store` | `SubscriberController@index` / `@store` |
+| Subscribers | GET, HEAD | `subscribers/create` | `subscribers.create` | `SubscriberController@create` |
+| Subscribers | GET, HEAD / PUT, PATCH | `subscribers/{subscriber}` | `subscribers.show` / `subscribers.update` | `SubscriberController@show` / `@update` |
+| Subscribers | GET, HEAD | `subscribers/{subscriber}/edit` | `subscribers.edit` | `SubscriberController@edit` |
+| Subscribers | PATCH | `subscribers/{subscriber}/activate` | `subscribers.activate` | `SubscriberController@activate` |
+| Subscribers | PATCH | `subscribers/{subscriber}/deactivate` | `subscribers.deactivate` | `SubscriberController@deactivate` |
+| Plans | GET, HEAD / POST | `plans` | `plans.index` / `plans.store` | `PlanController@index` / `@store` |
+| Plans | GET, HEAD | `plans/create` | `plans.create` | `PlanController@create` |
+| Plans | GET, HEAD / PUT, PATCH | `plans/{plan}` | `plans.show` / `plans.update` | `PlanController@show` / `@update` |
+| Plans | GET, HEAD | `plans/{plan}/edit` | `plans.edit` | `PlanController@edit` |
+| Plans | PATCH | `plans/{plan}/activate` | `plans.activate` | `PlanController@activate` |
+| Plans | PATCH | `plans/{plan}/deactivate` | `plans.deactivate` | `PlanController@deactivate` |
 | Health check | GET, HEAD | `up` | — | `Illuminate\Foundation` health route |
 | File serving | GET, HEAD | `storage/{path}` | `storage.local` | `Illuminate\Filesystem\ServeFile` |
 | File upload | PUT | `storage/{path}` | `storage.local.upload` | `Illuminate\Filesystem\ReceiveFile` |
@@ -372,7 +488,7 @@ Web requests depend on the session store (the `sessions` table under the databas
 3. **Authorization:** Gates exist (Admin-only); no policies yet. Staff management lacks edit, reactivate and add/promote Admin.
 4. **No relationships or foreign key constraints:** `sessions.user_id` has no FK constraint.
 5. **Unused infrastructure:** the queue tables exist with no Job classes, the cache tables exist with no cache usage, and the signed-URL storage routes are unused.
-6. **Tests:** User Accounts and Staff Management are covered (76 tests passing on 2026-12-08). The health check has no test.
+6. **Tests:** User Accounts, Staff Management, Subscribers and Plans are covered: 209 tests passing on 2026-12-08 (full suite). The health check has no test.
 7. **Test database differs from the target:** `phpunit.xml` uses in-memory SQLite while the app targets PostgreSQL, so Postgres-specific behaviour is not covered by tests.
 8. **Test command:** on the dev machine (Windows, XAMPP PHP), `php artisan test` ran past 2 minutes without finishing, while `vendor/bin/phpunit` passed. The feature test alone took about 19 s. `CLAUDE.md` now says to use `vendor/bin/phpunit`, but the `composer test` script still calls `php artisan test`.
 9. **Frontend build:** `npm install` and `npm run build` ran on 2026-12-08 (Tailwind 4.3.5). Visual QA of the Breeze pages after the Tailwind v4 class renames was not done.

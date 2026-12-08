@@ -10,20 +10,20 @@
 
         <!-- Email Address -->
         <div>
-            <label for="email" class="auth-label">{{ __('Email') }}</label>
-            <input id="email" class="auth-input" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+            <label for="email" class="ui-label">{{ __('Email') }}</label>
+            <input id="email" class="ui-input" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" dir="ltr">
             <x-input-error :messages="$errors->get('email')" class="mt-2 text-red-700!" />
         </div>
 
         <!-- Password -->
         <div>
             <div class="flex items-baseline justify-between gap-4">
-                <label for="password" class="auth-label">{{ __('Password') }}</label>
+                <label for="password" class="ui-label">{{ __('Password') }}</label>
                 @if (Route::has('password.request'))
-                    <a class="auth-link" href="{{ route('password.request') }}">{{ __('Forgot password?') }}</a>
+                    <a class="ui-link" href="{{ route('password.request') }}">{{ __('Forgot password?') }}</a>
                 @endif
             </div>
-            <input id="password" class="auth-input" type="password" name="password" required autocomplete="current-password">
+            <input id="password" class="ui-input" type="password" name="password" required autocomplete="current-password">
             <x-input-error :messages="$errors->get('password')" class="mt-2 text-red-700!" />
         </div>
 
@@ -33,6 +33,6 @@
             <span class="text-sm text-pine/80">{{ __('Keep me signed in on this computer') }}</span>
         </label>
 
-        <button type="submit" class="auth-button w-full">{{ __('Sign in') }}</button>
+        <button type="submit" class="ui-button w-full">{{ __('Sign in') }}</button>
     </form>
 </x-guest-layout>

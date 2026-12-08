@@ -1,19 +1,25 @@
-<nav x-data="{ open: false }" class="bg-white border-b border-gray-100">
+<nav x-data="{ open: false }" class="bg-pine">
     <!-- Primary Navigation Menu -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
             <div class="flex">
                 <!-- Logo -->
                 <div class="shrink-0 flex items-center">
-                    <a href="{{ route('dashboard') }}">
-                        <x-application-logo class="block h-9 w-auto fill-current text-gray-800" />
+                    <a href="{{ route('dashboard') }}" class="rounded-sm text-base font-semibold tracking-tight text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-tape">
+                        {{ config('app.name', 'Laravel') }}
                     </a>
                 </div>
 
                 <!-- Navigation Links -->
-                <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
+                <div class="hidden gap-6 sm:-my-px sm:ms-8 sm:flex lg:ms-10 lg:gap-8">
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
+                    </x-nav-link>
+                    <x-nav-link :href="route('subscribers.index')" :active="request()->routeIs('subscribers.*')">
+                        {{ __('Subscribers') }}
+                    </x-nav-link>
+                    <x-nav-link :href="route('plans.index')" :active="request()->routeIs('plans.*')">
+                        {{ __('Plans') }}
                     </x-nav-link>
                     @can('manage-staff')
                         <x-nav-link :href="route('staff.index')" :active="request()->routeIs('staff.*')">
@@ -24,10 +30,12 @@
             </div>
 
             <!-- Settings Dropdown -->
-            <div class="hidden sm:flex sm:items-center sm:ms-6">
+            <div class="hidden sm:flex sm:items-center sm:gap-3 sm:ms-6 lg:gap-4">
+                <x-locale-switch class="whitespace-nowrap px-1 py-2 text-sage transition-colors hover:text-white focus-visible:ring-tape" />
+
                 <x-dropdown align="right" width="48">
                     <x-slot name="trigger">
-                        <button class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-hidden transition ease-in-out duration-150">
+                        <button class="inline-flex items-center whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium leading-4 text-sage transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-tape">
                             <div>{{ Auth::user()->name }}</div>
 
                             <div class="ms-1">
@@ -58,8 +66,10 @@
             </div>
 
             <!-- Hamburger -->
-            <div class="-me-2 flex items-center sm:hidden">
-                <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out">
+            <div class="-me-2 flex items-center gap-2 sm:hidden">
+                <x-locale-switch class="px-2 py-2 text-sage transition-colors hover:text-white focus-visible:ring-tape" />
+
+                <button @click="open = ! open" :aria-expanded="open.toString()" aria-label="{{ __('Menu') }}" class="inline-flex items-center justify-center rounded-md p-2 text-sage transition-colors hover:bg-pine-soft hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-tape">
                     <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                         <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                         <path :class="{'hidden': ! open, 'inline-flex': open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -75,6 +85,12 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('subscribers.index')" :active="request()->routeIs('subscribers.*')">
+                {{ __('Subscribers') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('plans.index')" :active="request()->routeIs('plans.*')">
+                {{ __('Plans') }}
+            </x-responsive-nav-link>
             @can('manage-staff')
                 <x-responsive-nav-link :href="route('staff.index')" :active="request()->routeIs('staff.*')">
                     {{ __('Staff') }}
@@ -83,10 +99,10 @@
         </div>
 
         <!-- Responsive Settings Options -->
-        <div class="pt-4 pb-1 border-t border-gray-200">
+        <div class="border-t border-pine-soft pb-1 pt-4">
             <div class="px-4">
-                <div class="font-medium text-base text-gray-800">{{ Auth::user()->name }}</div>
-                <div class="font-medium text-sm text-gray-500">{{ Auth::user()->email }}</div>
+                <div class="text-base font-medium text-white">{{ Auth::user()->name }}</div>
+                <div class="text-sm font-medium text-sage">{{ Auth::user()->email }}</div>
             </div>
 
             <div class="mt-3 space-y-1">

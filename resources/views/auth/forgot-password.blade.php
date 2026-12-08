@@ -10,15 +10,15 @@
 
         <!-- Email Address -->
         <div>
-            <label for="email" class="auth-label">{{ __('Email') }}</label>
-            <input id="email" class="auth-input" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+            <label for="email" class="ui-label">{{ __('Email') }}</label>
+            <input id="email" class="ui-input" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" dir="ltr">
             <x-input-error :messages="$errors->get('email')" class="mt-2 text-red-700!" />
         </div>
 
-        <button type="submit" class="auth-button w-full">{{ __('Send reset link') }}</button>
+        <button type="submit" class="ui-button w-full">{{ __('Send reset link') }}</button>
 
         <p class="text-sm text-pine/70">
-            <a class="auth-link" href="{{ route('login') }}">{{ __('Back to sign in') }}</a>
+            <a class="ui-link" href="{{ route('login') }}">{{ __('Back to sign in') }}</a>
         </p>
     </form>
 </x-guest-layout>
