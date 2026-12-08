@@ -19,11 +19,11 @@
 
 | ID | Title | Phase | Size | Depends on | Blocked by |
 |---|---|---|---|---|---|
-| SM-001 | Install Breeze (Blade), close registration | 0 | M | — | D-14 ✓ |
-| SM-002 | Shared layout and navigation | 0 | S | SM-001 | — |
-| SM-003 | `role` + `is_active` on users, Gates | 0 | M | SM-001 | D-11 ✓ |
-| SM-004 | Admin seeder | 0 | S | SM-003 | — |
-| SM-005 | Staff management (Admin) | 0 | M | SM-002, SM-003 | — |
+| SM-001 ✓ | Install Breeze (Blade), close registration | 0 | M | — | D-14 ✓ |
+| SM-002 ✓ | Shared layout and navigation | 0 | S | SM-001 | — |
+| SM-003 ✓ | `role` + `is_active` on users, Gates | 0 | M | SM-001 | D-11 ✓ |
+| SM-004 ✓ | Admin seeder | 0 | S | SM-003 | — |
+| SM-005 ✓ | Staff management (Admin) | 0 | M | SM-002, SM-003 | — |
 | SM-101 | Subscribers table, model, factory | 1 | S | SM-003 | D-13 |
 | SM-102 | Create and edit subscriber | 1 | M | SM-101, SM-002 | D-13 |
 | SM-103 | Subscriber list, search, detail page | 1 | S | SM-101 | — |
@@ -51,7 +51,7 @@
 
 ---
 
-## Phase 0 — Foundation
+## Phase 0 — Foundation ✓ (delivered 2026-12-08, report: `docs/foundation/`)
 
 **SM-001 — Install Breeze (Blade), close registration**
 Install `laravel/breeze`, Blade stack, no Vue (**ask the owner first**). Staff login only; remove public registration.
@@ -71,7 +71,7 @@ Seed one Admin. The password is never committed.
 
 **SM-005 — Staff management (Admin)**
 List, add and deactivate employees.
-*Done when:* an Employee gets 403 on every staff route.
+*Done when:* an Employee gets 403 on every staff-management route; Employees still reach the other logged-in pages.
 
 ## Phase 1 — Subscribers
 

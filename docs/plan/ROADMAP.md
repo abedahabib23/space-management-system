@@ -59,11 +59,11 @@ Phases 1 and 2 don't depend on each other and can run in either order.
 
 **Exit criteria:**
 - Guests are redirected to login.
-- Employees get 403 on staff screens.
+- Employees get 403 on the Admin-only staff-management screens (SRS §2.4).
 - Deactivated users can't log in.
 
 **Leader brief:**
-> Phase 0 — Foundation. Read `docs/plan/SRS.md` (§2, §2.4, D-11, D-14) and `docs/plan/TICKETS.md` (SM-001…SM-005), then re-split. Install Laravel Breeze, Blade stack, no Vue (ask the owner before installing), for staff login only, with public registration closed. Add `role` (`UserRole` enum: `admin`, `employee`) and `is_active` to users, Gates for the Admin-only actions in §2.4, an Admin seeder, and Admin screens to add and deactivate employees. Exit: guests redirected, Employees get 403 on staff screens, deactivated users can't log in, tests pass.
+> Phase 0 — Foundation. Read `docs/plan/SRS.md` (§2, §2.4, D-11, D-14) and `docs/plan/TICKETS.md` (SM-001…SM-005), then re-split. Install Laravel Breeze, Blade stack, no Vue (ask the owner before installing), for staff login only, with public registration closed. Add `role` (`UserRole` enum: `admin`, `employee`) and `is_active` to users, Gates for the Admin-only actions in §2.4, an Admin seeder, and Admin screens to add and deactivate employees. Exit: guests redirected, Employees get 403 on the Admin-only staff-management routes, deactivated users can't log in, tests pass.
 
 ## Phase 1 — Subscribers
 

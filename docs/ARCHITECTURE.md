@@ -1,10 +1,10 @@
 # Architecture — Space Management System
 
-> Written on 2026-12-08 from the code at commit `e011315` plus uncommitted docs and config. This is the main architecture reference for new modules. Feature inventory: [`docs/FEATURE.md`](FEATURE.md).
+> Written on 2026-12-08 from the code at commit `e011315` plus uncommitted docs and config. Status statements updated on 2026-12-08 after Phase 0 Foundation ([report](foundation/2026-12-08-feature-phase-0-foundation.md)). This is the main architecture reference for new modules. Feature inventory: [`docs/FEATURE.md`](FEATURE.md).
 
 ## How to read this document
 
-The project is still the stock Laravel 13 scaffold: **no business module exists yet.** So every rule below carries one of these labels:
+The project has its first module (**Staff**, Phase 0) on top of the Laravel 13 scaffold and Breeze; no space or membership business module exists yet. Every rule below carries one of these labels:
 
 | Label | Meaning |
 |---|---|
@@ -15,46 +15,36 @@ The project is still the stock Laravel 13 scaffold: **no business module exists 
 | **Not implemented** | Doesn't exist. Don't assume it. |
 | **Recommended (not adopted)** | A suggestion only; not a standard until it is adopted. |
 
-There are **no legacy patterns** yet, because no module code has been written.
+There are **no legacy patterns** yet. The Staff module is the first real example of the standards (see [§15](#15-example-of-a-correctly-implemented-module)).
 
 ---
 
 ## 1. Architecture overview
 
-- **Style:** a server-rendered Laravel **web** monolith (MVC + Service layer). **Established:** web routes, Blade, session auth config. **Adopted standard:** a Service layer and Form Requests. **Not an API application:** no `routes/api.php`, no `ApiResponse`, no API Resources.
+- **Style:** a server-rendered Laravel **web** monolith (MVC + Service layer). **Established:** web routes, Blade, Breeze session auth, a Service layer and Form Requests (Staff module). **Not an API application:** no `routes/api.php`, no `ApiResponse`, no API Resources.
 - **Framework:** Laravel 13 (`laravel/framework` ^13.17, 13.45.0 locked), PHP ^8.3 (8.4 locally). It uses the slim Laravel 11+ skeleton: no `Http/Kernel.php` or `Console/Kernel.php`. Routing, middleware and exceptions are configured in [`bootstrap/app.php`](../bootstrap/app.php).
 - **Database:** PostgreSQL is the target (`.env.example`). Tests use in-memory SQLite (`phpunit.xml`).
-- **Frontend:** Blade + Vite 8 + Tailwind CSS 4. Vue.js is the intended addition but **not installed**.
+- **Frontend:** Blade + Vite 8 + Tailwind CSS 4 + Alpine.js (from Breeze). Vue.js is **not installed** (decision D-14: Breeze Blade without Vue).
 
 ### Layers and responsibilities
 
 | Layer | Responsibility | Status |
 |---|---|---|
-| Routes (`routes/web.php`) | Map URLs to controllers, apply middleware groups | Established (one closure route) |
-| Middleware | Session, cookies, CSRF (framework `web` group); `auth` for protected routes | `web` group established; `auth` usage adopted standard |
-| Form Requests | Validation + `authorize()` | Adopted standard |
-| Controllers | Thin: receive the request, call a service, return a view or redirect | Adopted standard (only the empty base `Controller` exists) |
-| Services | Business logic and database work | Adopted standard |
+| Routes (`routes/web.php`, `routes/auth.php`) | Map URLs to controllers, apply middleware groups | Established |
+| Middleware | Session, cookies, CSRF (framework `web` group) + `EnsureUserIsActive`; `auth` and `can:` for protected routes | Established |
+| Form Requests | Validation + `authorize()` | Established (`app/Http/Requests/Staff/*`) |
+| Controllers | Thin: receive the request, call a service, return a view or redirect | Established (`StaffController`) |
+| Services | Business logic and database work | Established (`StaffService`) |
 | Models (Eloquent) | Data, casts, relationships | Established (`User`) |
-| Policies / Gates | Authorization | Adopted standard, **Not implemented** |
-| Blade views | Presentation only | Established (`welcome.blade.php` only, no layout) |
+| Policies / Gates | Authorization | Gates established (`AppServiceProvider`); Policies **Not implemented** |
+| Blade views | Presentation only | Established (Breeze layout and components, `staff/*`) |
 
-### Request flow — today (Established)
-
-```mermaid
-flowchart TD
-    A[Browser] --> B["routes/web.php: GET /"]
-    B --> C["web middleware group<br/>(session, cookies, CSRF)"]
-    C --> D[Route closure]
-    D --> E["resources/views/welcome.blade.php"]
-```
-
-### Request flow — for new modules (Adopted standard)
+### Request flow — for modules (Established by the Staff module)
 
 ```mermaid
 flowchart TD
     A[Browser] --> B[routes/web.php]
-    B --> C["Middleware: web + auth"]
+    B --> C["Middleware: web (+ EnsureUserIsActive) + auth + can:"]
     C --> D["Form Request<br/>authorize() + rules()"]
     D -->|valid| E[Controller]
     D -->|invalid| R1["Redirect back<br/>with errors + old input"]
@@ -68,10 +58,12 @@ flowchart TD
 
 **Shared components (Established):**
 - the base `App\Http\Controllers\Controller` (empty, abstract);
-- `App\Providers\AppServiceProvider` (empty);
-- `App\Models\User`.
+- `App\Providers\AppServiceProvider` (the Gates);
+- `App\Models\User` and `App\Enums\UserRole`;
+- `App\Http\Middleware\EnsureUserIsActive` (in the `web` group);
+- the Breeze layouts (`resources/views/layouts/`) and Blade components (`resources/views/components/`).
 
-No traits, helpers, Blade components or layouts exist yet.
+No traits or helpers exist yet.
 
 ---
 
@@ -81,21 +73,29 @@ What exists today (relevant parts only):
 
 ```
 app/
+├── Enums/UserRole.php
 ├── Http/Controllers/Controller.php      # base controller (shared)
+├── Http/Controllers/Auth/*, ProfileController.php   # Breeze
+├── Http/Controllers/StaffController.php
+├── Http/Middleware/EnsureUserIsActive.php
+├── Http/Requests/Auth/LoginRequest.php, ProfileUpdateRequest.php, Staff/*
 ├── Models/User.php                      # the only model
-└── Providers/AppServiceProvider.php     # empty; register Gates here (see §9)
+├── Providers/AppServiceProvider.php     # Gates (see §9)
+├── Services/StaffService.php
+└── View/Components/{AppLayout,GuestLayout}.php
 bootstrap/app.php                        # routing, middleware, exception config
 bootstrap/providers.php                  # provider list
 config/                                  # stock config (auth: web session guard)
 database/
 ├── factories/UserFactory.php
 ├── migrations/0001_01_01_00000{0,1,2}_*.php   # users/sessions, cache, jobs
-└── seeders/DatabaseSeeder.php
+├── migrations/2026_12_08_000000_add_role_and_is_active_to_users_table.php
+└── seeders/DatabaseSeeder.php, AdminSeeder.php
 resources/
 ├── css/app.css                          # Tailwind 4 entry
-├── js/app.js                            # empty entry
-└── views/welcome.blade.php
-routes/web.php, routes/console.php
+├── js/app.js                            # starts Alpine.js
+└── views/dashboard.blade.php, auth/, components/, layouts/, profile/, staff/
+routes/web.php, routes/auth.php, routes/console.php
 tests/Feature, tests/Unit                # PHPUnit 12 example tests
 docs/FEATURE.md, docs/ARCHITECTURE.md
 ```
@@ -152,16 +152,9 @@ Implement only the CRUD methods and views the feature needs. Not every module ne
 
 ---
 
-## 4. Controller standards (Adopted standard)
+## 4. Controller standards (Established)
 
-**Real example (Established):** the base controller, the only controller in the project:
-
-```php
-abstract class Controller
-{
-    //
-}
-```
+**Real example:** [`app/Http/Controllers/StaffController.php`](../app/Http/Controllers/StaffController.php), extending the empty abstract base `App\Http\Controllers\Controller`. The Breeze controllers in `app/Http/Controllers/Auth/` keep Breeze's own shape.
 
 Rules for new controllers (the full template is in `.claude/agents/coding-agent.md`):
 - **Thin.** Receive the request, call the service, return a `View` or `RedirectResponse`.
@@ -185,12 +178,12 @@ public function store(StoreTaskRequest $request, Project $project): RedirectResp
 
 ---
 
-## 5. Service standards (Adopted standard)
+## 5. Service standards (Established)
 
-**No service exists yet.** Rules:
+**Real example:** [`app/Services/StaffService.php`](../app/Services/StaffService.php) (`paginate()`, `create()`, `deactivate()`). Rules:
 - **Ownership:** a service owns its module's business logic and database work. It never renders views or redirects.
 - **Method names:** `paginateFor{Parent}()` or `paginate()`, `find()`, `create()`, `update()`, `delete()`. Typed parameters and return types; `@param array<string, mixed> $data` docblocks are allowed.
-- **Pagination:** return a `LengthAwarePaginator`. The default page size is `public const PER_PAGE = 5`.
+- **Pagination:** return a `LengthAwarePaginator`. The default page size is `public const PER_PAGE = 30`.
 - **Eager loading:** use `with()` / `load()` **only for relationships that exist and the view uses**.
 - **Ownership fields:** set `user_id` from `Auth::id()` and the parent foreign key from the bound parent model, never from request input.
 - **Transactions:** **Not implemented.** Wrap multi-write operations in `DB::transaction()`. Single writes don't need one. *(Recommended, not adopted.)*
@@ -224,14 +217,21 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => UserRole::class,
+            'is_active' => 'boolean',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
     }
 }
 ```
 
 - **Mass assignment (Variation):** `User` uses the `#[Fillable]` / `#[Hidden]` attributes. The coding-agent template uses `protected $fillable = [...]`. **Both are accepted.** Never use `$guarded = []`.
 - **Casts (Established):** use the `casts(): array` method, not the `$casts` property. Passwords use the `hashed` cast.
-- **Enum casts (Adopted standard):** `'status' => TaskStatus::class` inside `casts()`.
+- **Enum casts (Established):** `'role' => UserRole::class` inside `casts()` (`User`); new modules follow the same form (`'status' => TaskStatus::class`).
 - **Relationships (Adopted standard):** typed return values (`BelongsTo`, `HasMany`, `BelongsToMany`).
   - **Parent:** `public function project(): BelongsTo`.
   - **Ownership:** `public function creator(): BelongsTo { return $this->belongsTo(User::class, 'user_id'); }`.
@@ -241,9 +241,9 @@ class User extends Authenticatable
 
 ---
 
-## 7. Form Request and validation standards (Adopted standard)
+## 7. Form Request and validation standards (Established)
 
-**No Form Request exists yet.**
+**Real examples:** [`app/Http/Requests/Staff/StoreStaffRequest.php`](../app/Http/Requests/Staff/StoreStaffRequest.php) and [`DeactivateStaffRequest.php`](../app/Http/Requests/Staff/DeactivateStaffRequest.php); both re-check the `manage-staff` Gate in `authorize()`.
 - **Naming:** `app/Http/Requests/{Entity}/Store{Entity}Request.php` and `Update{Entity}Request.php`.
 - **Validation:** the `rules()` method returns arrays of rules. Update requests use `sometimes` for optional fields.
 - **Lengths:** `max:` matches the column length (for example `string('title', 200)` → `max:200`).
@@ -268,18 +268,19 @@ public function rules(): array
 ## 8. Blade and frontend standards
 
 **Established today:**
-- One view, [`resources/views/welcome.blade.php`](../resources/views/welcome.blade.php). It is a standalone HTML page with **no layout** and no components.
-- It loads assets with `@vite(['resources/css/app.css', 'resources/js/app.js'])`, but only when `public/build/manifest.json` or `public/hot` exists. Otherwise it falls back to inline Tailwind CSS.
-- [`resources/css/app.css`](../resources/css/app.css) is the Tailwind 4 entry (`@import 'tailwindcss'`), with `@source` paths and the `Instrument Sans` font set in `@theme`.
-- [`resources/js/app.js`](../resources/js/app.js) is empty.
+- **Layout:** Breeze [`resources/views/layouts/app.blade.php`](../resources/views/layouts/app.blade.php) (`<x-app-layout>`) is the single app layout, with `layouts/navigation.blade.php`; guest pages use `layouts/guest.blade.php`. Both load fonts with `@fonts` (self-hosted Instrument Sans). Breeze Blade components live in `resources/views/components/`.
+- There is no public landing page: `/` redirects to `/login` (`routes/web.php`). The stock `welcome.blade.php` was deleted on 2026-12-08.
+- [`resources/css/app.css`](../resources/css/app.css) is the Tailwind 4 entry (`@import 'tailwindcss'`, `@plugin '@tailwindcss/forms'`), with `@source` paths (incl. `../views`) and the `Instrument Sans` font set in `@theme`. There is no `tailwind.config.js` or `postcss.config.js`.
+- [`resources/js/app.js`](../resources/js/app.js) starts Alpine.js.
 - [`vite.config.js`](../vite.config.js) uses `laravel-vite-plugin` with `refresh: true`, `@tailwindcss/vite`, and Bunny Fonts.
+- **Real example:** `resources/views/staff/{index,create}.blade.php`.
 
 **Adopted standard for new modules:**
 - **Directories:** `resources/views/{entities}/{index,create,show,edit}.blade.php`.
-- **Layout:** **Not implemented.** The first module must add one shared layout, and every page uses it afterwards. Breeze provides `layouts/app.blade.php` and Blade components when installed. Don't create a second layout.
+- **Layout (Established):** every app page uses `<x-app-layout>` (Breeze `layouts/app.blade.php`). Don't create a second layout.
 - **Forms:** `@csrf` on every form; `@method('PUT'|'PATCH')` for updates, `@method('DELETE')` for deletes. Use `old()` for repopulation.
-- **Flash messages:** the `success` session key, shown from the layout: `@if (session('success')) … @endif`.
-- **Validation errors:** `$errors` / `@error('field')`.
+- **Flash messages (Established):** the `success` session key, shown from the layout with `role="status"`.
+- **Validation errors (Established):** Breeze's per-field `<x-input-error :messages="$errors->get('field')" />`.
 - **Output:** escape with `{{ }}`. Use `{!! !!}` only for trusted HTML. No queries or business logic in Blade.
 - **JS and CSS:** go through the Vite entry points. Don't add another CSS framework. When Vue is installed, mount components from `resources/js/app.js` inside Blade pages (no Inertia, no Vue Router).
 - **Frontend → backend:** normal form posts and links. JSON endpoints only for explicit AJAX needs.
@@ -290,20 +291,20 @@ public function rules(): array
 
 **Authentication — today (Established):**
 - [`config/auth.php`](../config/auth.php) defines one `web` guard (`session` driver) with the Eloquent `users` provider (`App\Models\User`), and the `users` password broker (`password_reset_tokens` table).
-- **There are no login, registration or password-reset routes, controllers or views.**
+- **Laravel Breeze** (`^2.4`, Blade stack) is installed (owner-approved 2026-12-08): login, logout, password reset, email verification, password confirm/update and profile (`routes/auth.php`, `app/Http/Controllers/Auth/*`). **Registration is closed** (no register routes) and profile self-delete was removed.
+- **Inactive users:** `LoginRequest::authenticate()` attempts with `is_active => true` (generic `auth.failed` error). `App\Http\Middleware\EnsureUserIsActive`, appended to the `web` group in `bootstrap/app.php`, logs out a signed-in user whose `is_active` is false and redirects to `login`.
+- The first Admin is created by `database/seeders/AdminSeeder.php` from the `ADMIN_*` values (`config('auth.seed_admin')`).
 
 **Authentication — standard:**
-- **Laravel Breeze** is the authentication foundation. It is **not installed yet** (`laravel/breeze` is not in `composer.json`), and installing it needs the owner's approval.
 - Follow Breeze's implementation and use the `web` guard. Never build a parallel auth system or a custom login.
-- Until Breeze is installed, `auth`-protected routes can't redirect guests: there is no `login` route. Report that as a blocker.
 
-**Authorization — today:** **Not implemented.** There are no Policies, no Gates, no `can:` middleware, and no roles or permissions columns or tables (`users` has only `name`, `email`, `email_verified_at`, `password`, `remember_token`).
+**Authorization — today (Established):** a `role` column on `users` (enum `admin`/`employee`) backed by `App\Enums\UserRole`, plus `is_active`. Six Admin-only Gates in `AppServiceProvider::boot()` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Real enforcement: `can:manage-staff` on the staff route group, a Gate re-check in the Staff Form Requests, and `@can('manage-staff')` for the menu link. No Policies yet.
 
 **Authorization — standard (Adopted):**
 - **Use native Laravel Gates and Policies only. No external permission packages.**
 - **Gates:** define them in `App\Providers\AppServiceProvider::boot()` with `Gate::define(...)`, for cross-cutting abilities such as "access admin panel".
 - **Policies:** `app/Policies/{Entity}Policy.php`, for per-model actions (`view`, `update`, `delete`), discovered automatically by naming convention.
-- **How roles are stored:** **decided 2026-12-08, not implemented yet.** A `role` column on `users` backed by a `UserRole` enum (`admin`, `employee`), with fixed native Gates/Policies per role. No per-employee permissions table. See [`docs/plan/SRS.md`](plan/SRS.md) §2.4 (permissions matrix) and decision D-11; built in Phase 0 ([`docs/plan/ROADMAP.md`](plan/ROADMAP.md)).
+- **How roles are stored (Established, Phase 0):** a `role` column on `users` backed by the `UserRole` enum (`admin`, `employee`), with fixed native Gates/Policies per role. No per-employee permissions table. See [`docs/plan/SRS.md`](plan/SRS.md) §2.4 (permissions matrix) and decision D-11.
 - **Enforcement:**
   - **Routes:** `->middleware('can:update,task')`, or route groups.
   - **Controllers:** Form Request `authorize()` returning `$this->user()->can('update', $this->route('task'))`.
@@ -325,6 +326,7 @@ public function rules(): array
 | `0001_01_01_000000_create_users_table.php` | `users`, `password_reset_tokens`, `sessions` |
 | `0001_01_01_000001_create_cache_table.php` | `cache`, `cache_locks` |
 | `0001_01_01_000002_create_jobs_table.php` | `jobs`, `job_batches`, `failed_jobs` |
+| `2026_12_08_000000_add_role_and_is_active_to_users_table.php` | `users.role` (enum, literal values), `users.is_active` |
 
 **Conventions:**
 - **Tables (Established):** plural `snake_case` (`users`, `job_batches`).
@@ -339,15 +341,15 @@ public function rules(): array
   - `$table->primary([...])`;
   - timestamps only when they're needed.
 - **Indexes (Established):** `unique()` on lookup identity columns (`users.email`), and `index()` on filter or sort columns (`jobs.queue`, `sessions.last_activity`). Add indexes for the foreign keys and filters the module queries.
-- **Enum columns (Adopted):** `$table->enum('status', ['pending', 'in_progress', 'done'])->default('pending')`, with **literal values** and no PHP enum import.
+- **Enum columns (Established, `users.role`):** `$table->enum('status', ['pending', 'in_progress', 'done'])->default('pending')`, with **literal values** and no PHP enum import.
 - **Never edit an existing migration;** add a new one. Never run destructive migrations without approval.
 - **Transactions:** see [§5](#5-service-standards-adopted-standard).
 
 ---
 
-## 11. Enum standards (Adopted standard)
+## 11. Enum standards (Established)
 
-**No enum exists yet** (no `app/Enums`).
+**Real example:** [`app/Enums/UserRole.php`](../app/Enums/UserRole.php) (`Admin = 'admin'`, `Employee = 'employee'`), cast on `User` and compared as `$this->role === UserRole::Admin`. The generic form:
 
 ```php
 namespace App\Enums;
@@ -404,7 +406,7 @@ Add no repositories, DTOs, interfaces or action classes unless the project adopt
 | Validation failure | The Form Request redirects back with `$errors` and old input (HTTP 302) |
 | Authorization failure | `AuthorizationException` → 403 |
 | Not found | Route-model binding → 404. Scoped nested bindings → 404 for a child under the wrong parent |
-| Unauthenticated | `auth` middleware → redirect to `login` (needs Breeze) |
+| Unauthenticated | `auth` middleware → redirect to `login` (Breeze) |
 | Success after a write | Redirect + `->with('success', '{Entity} {Action} Successfully')` |
 | Unexpected error | Let it reach the handler; don't swallow it. Use `report()` or `Log::error()` only with context and **no secrets or personal data** |
 
@@ -413,7 +415,7 @@ Add no repositories, DTOs, interfaces or action classes unless the project adopt
 ## 14. Performance and scalability conventions
 
 - **Eager loading and N+1:** load only the relationships that are used, in the service (`with`, `load`, `withCount`). Never trigger lazy loading in Blade loops.
-- **Pagination:** list endpoints paginate (`PER_PAGE = 5` by default). No unbounded `->get()` on growing tables.
+- **Pagination:** list endpoints paginate (`PER_PAGE = 30` by default). No unbounded `->get()` on growing tables.
 - **Queries:** index the foreign keys and filter columns; select only what's needed for heavy lists; avoid duplicate queries ([§12](#12-application-layer-communication)).
 - **Database connections:** one default connection (`pgsql` target). There is no read replica or pooler (**Not implemented**).
 - **Assets:** a single Vite bundle per entry (`app.css`, `app.js`). Don't add per-page CDN scripts. Production builds use `npm run build`.
@@ -425,7 +427,15 @@ Add no repositories, DTOs, interfaces or action classes unless the project adopt
 
 ## 15. Example of a correctly implemented module
 
-There is **no real module in the code yet**. The reference implementation is the set of coding-agent templates (`Task` under `Project`) in [`.claude/agents/coding-agent.md`](../.claude/agents/coding-agent.md): controller, service, Store and Update requests, enum, migration, routes and model. Once the first real module is merged, replace this section with links to its files.
+The **Staff** module (Phase 0) is the first real, standalone module:
+- routes: [`routes/web.php`](../routes/web.php) (`Route::resource('staff', …)->only([...])` plus `staff.deactivate`, inside `['auth', 'can:manage-staff']`);
+- controller: [`app/Http/Controllers/StaffController.php`](../app/Http/Controllers/StaffController.php) (thin, constructor-injected service);
+- Form Requests: [`app/Http/Requests/Staff/`](../app/Http/Requests/Staff/) (Gate re-check in `authorize()`);
+- service: [`app/Services/StaffService.php`](../app/Services/StaffService.php);
+- model and enum: `App\Models\User`, [`app/Enums/UserRole.php`](../app/Enums/UserRole.php); migration `2026_12_08_000000_add_role_and_is_active_to_users_table.php`;
+- views: `resources/views/staff/{index,create}.blade.php` on `<x-app-layout>`.
+
+For parent-child modules, also see the coding-agent templates (`Task` under `Project`) in [`.claude/agents/coding-agent.md`](../.claude/agents/coding-agent.md).
 
 ---
 
@@ -438,15 +448,14 @@ There is **no real module in the code yet**. The reference implementation is the
 4. **Tests run on SQLite while the target is PostgreSQL.** Database-specific behavior (enum `CHECK` constraints, JSON operators, case sensitivity) isn't covered by tests.
 5. **`composer test` calls `php artisan test`**, which stalled on this machine; `CLAUDE.md` says to use `vendor/bin/phpunit`.
 6. **The feature map path:** some specs refer to `docs/FEATURES.md`; the real file is `docs/FEATURE.md`.
-7. **No layout exists:** `welcome.blade.php` is standalone, with inline fallback CSS.
+7. ~~**No layout exists.**~~ Resolved 2026-12-08: Breeze `layouts/app.blade.php`. The welcome page was later deleted; `/` redirects to `/login`.
 8. **`sessions.user_id` has no foreign key constraint** (framework default).
 9. **`AGENTS.md` still holds the Laravel Boost bootstrap instructions** (Boost isn't installed).
 
 **Recommended (not adopted):**
 - `DB::transaction()` for multi-write service methods.
-- A decision on how roles are stored, before the first role-based module.
 - A Postgres-backed CI test run.
 
 **Waiting for the owner's approval:**
-- Installing Laravel Breeze.
-- Installing Vue.js.
+- ~~Installing Laravel Breeze.~~ Resolved: installed 2026-12-08 with approval.
+- Installing Vue.js (D-14 currently says Breeze Blade without Vue).

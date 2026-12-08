@@ -1,9 +1,55 @@
 @import 'tailwindcss';
 
+@plugin '@tailwindcss/forms';
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+@source '../views';
 
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Auth pages: a floor plan drawn in pine ink, desks marked with floor tape. */
+    --color-pine: #1e3b35;
+    --color-pine-soft: #2c5048;
+    --color-sage: #7fa597;
+    --color-tape: #e9b93a;
+    --color-paper: #f4f6f2;
+    --color-rule: #c6cfca;
+}
+
+@layer components {
+    .auth-label {
+        @apply block text-sm font-medium text-pine;
+    }
+
+    .auth-input {
+        @apply mt-1.5 block h-11 w-full rounded-md border-rule bg-white px-3 text-[15px] text-pine shadow-none placeholder:text-gray-400 focus:border-pine focus:ring-2 focus:ring-pine/25;
+    }
+
+    .auth-button {
+        @apply inline-flex h-11 items-center justify-center rounded-md bg-pine px-5 text-[15px] font-semibold text-white transition-colors hover:bg-pine-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+    }
+
+    .auth-link {
+        @apply rounded-sm text-sm font-medium text-pine underline decoration-rule underline-offset-4 hover:decoration-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-pine;
+    }
+
+    .plan-desk-on {
+        animation: plan-desk-fill 420ms ease-out both;
+        animation-delay: calc(var(--i) * 110ms + 250ms);
+    }
+}
+
+@keyframes plan-desk-fill {
+    from {
+        fill-opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .plan-desk-on {
+        animation: none;
+    }
 }

@@ -166,7 +166,7 @@ use Illuminate\Support\Facades\Auth;
 
 class {Entity}Service
 {
-    public const PER_PAGE = 5;
+    public const PER_PAGE = 30;
 
     public function paginateFor{Parent}({Parent} $parent, int $perPage = self::PER_PAGE): LengthAwarePaginator
     {
