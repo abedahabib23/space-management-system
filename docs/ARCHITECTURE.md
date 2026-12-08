@@ -303,7 +303,7 @@ public function rules(): array
 - **Use native Laravel Gates and Policies only. No external permission packages.**
 - **Gates:** define them in `App\Providers\AppServiceProvider::boot()` with `Gate::define(...)`, for cross-cutting abilities such as "access admin panel".
 - **Policies:** `app/Policies/{Entity}Policy.php`, for per-model actions (`view`, `update`, `delete`), discovered automatically by naming convention.
-- **How roles are stored:** **undecided.** The first module that needs roles must design it (for example a `role` column backed by a `UserRole` enum, or a roles table) and record the decision here.
+- **How roles are stored:** **decided 2026-12-08, not implemented yet.** A `role` column on `users` backed by a `UserRole` enum (`admin`, `employee`), with fixed native Gates/Policies per role. No per-employee permissions table. See [`docs/plan/SRS.md`](plan/SRS.md) §2.4 (permissions matrix) and decision D-11; built in Phase 0 ([`docs/plan/ROADMAP.md`](plan/ROADMAP.md)).
 - **Enforcement:**
   - **Routes:** `->middleware('can:update,task')`, or route groups.
   - **Controllers:** Form Request `authorize()` returning `$this->user()->can('update', $this->route('task'))`.
