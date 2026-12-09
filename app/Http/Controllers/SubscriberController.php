@@ -7,7 +7,9 @@ use App\Http\Requests\Subscriber\StoreSubscriberRequest;
 use App\Http\Requests\Subscriber\ToggleSubscriberRequest;
 use App\Http\Requests\Subscriber\UpdateSubscriberRequest;
 use App\Models\Subscriber;
+use App\Services\FreezeService;
 use App\Services\PaymentService;
+use App\Services\RenewalService;
 use App\Services\SubscriberService;
 use App\Services\SubscriptionService;
 use App\Services\SubscriptionUsageService;
@@ -21,6 +23,8 @@ class SubscriberController extends Controller
         private readonly SubscriptionService $subscriptionService,
         private readonly SubscriptionUsageService $usageService,
         private readonly PaymentService $paymentService,
+        private readonly FreezeService $freezeService,
+        private readonly RenewalService $renewalService,
     ) {}
 
     public function index(IndexSubscriberRequest $request): View
@@ -48,12 +52,15 @@ class SubscriberController extends Controller
     public function show(Subscriber $subscriber): View
     {
         $subscriber = $this->subscriberService->find($subscriber);
-        $canAddSubscription = $this->subscriptionService->canCreateFor($subscriber);
         $hourBundle = $this->usageService->currentBundle($subscriber);
         $payments = $this->paymentService->history($subscriber);
         $totalRemaining = $this->paymentService->remainingForSubscriber($subscriber);
+        $addRefusal = $this->subscriptionService->createRefusal($subscriber, $totalRemaining);
+        $canAddSubscription = $addRefusal === null;
+        $freezeRefusals = $this->freezeService->options($subscriber);
+        $renewalRefusals = $this->renewalService->options($subscriber);
 
-        return view('subscribers.show', compact('subscriber', 'canAddSubscription', 'hourBundle', 'payments', 'totalRemaining'));
+        return view('subscribers.show', compact('subscriber', 'canAddSubscription', 'addRefusal', 'hourBundle', 'payments', 'totalRemaining', 'freezeRefusals', 'renewalRefusals'));
     }
 
     public function edit(Subscriber $subscriber): View

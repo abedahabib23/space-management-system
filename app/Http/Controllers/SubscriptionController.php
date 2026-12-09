@@ -8,8 +8,10 @@ use App\Http\Requests\Subscription\StoreSubscriptionRequest;
 use App\Models\Subscriber;
 use App\Models\Subscription;
 use App\Services\PlanService;
+use App\Services\RenewalService;
 use App\Services\SubscriptionService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class SubscriptionController extends Controller
@@ -17,6 +19,7 @@ class SubscriptionController extends Controller
     public function __construct(
         private readonly SubscriptionService $subscriptionService,
         private readonly PlanService $planService,
+        private readonly RenewalService $renewalService,
     ) {}
 
     public function index(IndexSubscriptionRequest $request): View
@@ -29,12 +32,12 @@ class SubscriptionController extends Controller
 
     public function create(Subscriber $subscriber): View|RedirectResponse
     {
-        if (! $this->subscriptionService->canCreateFor($subscriber)) {
+        $refusal = $this->subscriptionService->createRefusal($subscriber);
+
+        if ($refusal !== null) {
             return redirect()
                 ->route('subscribers.show', $subscriber)
-                ->withErrors(['subscription' => $subscriber->is_active
-                    ? __('This subscriber already has a current subscription (awaiting payment, scheduled, active or frozen).')
-                    : __('This subscriber is inactive.')]);
+                ->withErrors(['subscription' => $refusal]);
         }
 
         $plans = $this->planService->activeOptions();
@@ -53,10 +56,19 @@ class SubscriptionController extends Controller
 
     public function cancel(CancelSubscriptionRequest $request, Subscription $subscription): RedirectResponse
     {
-        $this->subscriptionService->cancel($subscription);
+        $this->subscriptionService->cancel($subscription, $request->user()->id);
 
         return redirect()
             ->route('subscribers.show', $subscription->subscriber_id)
             ->with('success', 'Subscription Cancelled Successfully');
+    }
+
+    public function renew(Request $request, Subscription $subscription): RedirectResponse
+    {
+        $this->renewalService->renew($subscription, $request->user()->id);
+
+        return redirect()
+            ->route('subscribers.show', $subscription->subscriber_id)
+            ->with('success', 'Subscription Renewed Successfully');
     }
 }

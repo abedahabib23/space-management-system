@@ -58,6 +58,7 @@
         @php
             [$currentSubscriptions, $pastSubscriptions] = $subscriber->subscriptions->partition(fn ($subscription) => $subscription->status->isCurrent());
             $subscriptionGroups = [__('Current subscriptions') => $currentSubscriptions, __('Past subscriptions') => $pastSubscriptions];
+            $subscriptionsById = $subscriber->subscriptions->keyBy('id');
         @endphp
 
         <section aria-labelledby="subscriptions-heading" class="ui-panel">
@@ -66,6 +67,8 @@
 
                 @if ($canAddSubscription)
                     <a href="{{ route('subscribers.subscriptions.create', $subscriber) }}" class="ui-button">{{ __('Add subscription') }}</a>
+                @elseif ($subscriber->is_active)
+                    <p class="max-w-sm text-sm text-pine/70">{{ $addRefusal }}</p>
                 @endif
             </div>
 
@@ -101,7 +104,16 @@
                             <tbody>
                                 @foreach ($subscriptions as $subscription)
                                     <tr class="border-t border-rule">
-                                        <td class="whitespace-nowrap px-6 py-3.5 font-medium sm:ps-8">{{ $subscription->plan->name }}</td>
+                                        <td class="whitespace-nowrap px-6 py-3.5 font-medium sm:ps-8">
+                                            {{ $subscription->plan->name }}
+
+                                            @if ($subscription->previous_subscription_id && $subscriptionsById->has($subscription->previous_subscription_id))
+                                                <p class="mt-0.5 text-sm font-normal text-pine/60">
+                                                    {{ __('Renewal of the period ending') }}
+                                                    <span dir="ltr" class="tabular-nums">{{ $subscriptionsById->get($subscription->previous_subscription_id)->ends_on->format('Y-m-d') }}</span>
+                                                </p>
+                                            @endif
+                                        </td>
                                         <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->starts_on->format('Y-m-d') }}</span></td>
                                         <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->ends_on->format('Y-m-d') }}</span></td>
                                         <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->price_snapshot }} {{ config('app.currency') }}</span></td>
@@ -143,6 +155,8 @@
                 <div class="pb-2"></div>
             @endif
         </section>
+
+        @include('subscribers.partials.freezes')
 
         @if ($hourBundle)
             @include('subscribers.partials.hours-usage', ['subscription' => $hourBundle])

@@ -23,8 +23,12 @@ class SubscriptionUsageService
      */
     public function currentBundle(Subscriber $subscriber): ?Subscription
     {
-        $subscription = $subscriber->subscriptions
-            ->first(fn (Subscription $subscription): bool => $subscription->isHourBundle() && $subscription->status->isCurrent());
+        $bundles = $subscriber->subscriptions
+            ->filter(fn (Subscription $subscription): bool => $subscription->isHourBundle() && $subscription->status->isCurrent());
+
+        // The running bundle comes first: a renewal awaiting payment or scheduled starts later.
+        $subscription = $bundles->first(fn (Subscription $subscription): bool => in_array($subscription->status, [SubscriptionStatus::Active, SubscriptionStatus::Frozen], true))
+            ?? $bundles->first();
 
         // The page already has the subscriber; reuse it for canRecordUsage().
         $subscription?->setRelation('subscriber', $subscriber);

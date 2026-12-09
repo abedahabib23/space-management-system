@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FreezeStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
 use Database\Factories\SubscriptionFactory;
@@ -107,6 +108,28 @@ class Subscription extends Model
     }
 
     /**
+     * Freeze days taken: planned or actual days of every freeze that isn't cancelled (D-04).
+     * Uses the freezes relation when it was loaded, otherwise sums in one query.
+     */
+    public function freezeDaysUsed(): int
+    {
+        if ($this->relationLoaded('freezes')) {
+            return (int) $this->freezes
+                ->reject(fn (SubscriptionFreeze $freeze): bool => $freeze->status === FreezeStatus::Cancelled)
+                ->sum('days');
+        }
+
+        return (int) $this->freezes()
+            ->where('status', '!=', FreezeStatus::Cancelled->value)
+            ->sum('days');
+    }
+
+    public function freezeDaysLeft(): int
+    {
+        return max(0, $this->max_freeze_days_snapshot - $this->freezeDaysUsed());
+    }
+
+    /**
      * The latest date time can be recorded for: today, or the end date if earlier.
      */
     public function lastUsageDate(): Carbon
@@ -132,5 +155,10 @@ class Subscription extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function freezes(): HasMany
+    {
+        return $this->hasMany(SubscriptionFreeze::class);
     }
 }

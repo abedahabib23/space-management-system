@@ -40,6 +40,9 @@ class NumericRouteIdsTest extends TestCase
             'usage destroy' => ['DELETE', '/usages/abc'],
             'payment store' => ['POST', '/subscriptions/abc/payments'],
             'payment void' => ['PATCH', '/payments/abc/void'],
+            'freeze store' => ['POST', '/subscriptions/abc/freezes'],
+            'freeze unfreeze' => ['PATCH', '/freezes/abc/unfreeze'],
+            'subscription renew' => ['POST', '/subscriptions/abc/renew'],
         ];
     }
 }

@@ -7,6 +7,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\SubscriberController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SubscriptionFreezeController;
 use App\Http\Controllers\SubscriptionUsageController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,7 @@ Route::post('/locale', LocaleController::class)->name('locale.update');
 
 // Model ids are numeric. Without this, /plans/abc reaches the query and PostgreSQL
 // fails on the integer cast (500); with it the route doesn't match (404).
+Route::pattern('freeze', '[0-9]+');
 Route::pattern('payment', '[0-9]+');
 Route::pattern('plan', '[0-9]+');
 Route::pattern('subscriber', '[0-9]+');
@@ -61,12 +63,16 @@ Route::middleware('auth')->group(function () {
 });
 
 // Adding is nested under the subscriber, so subscriber_id comes from the bound model, never from input.
-// Cancel is shallow: the subscription already knows its subscriber.
+// Cancel, freeze, unfreeze and renew are shallow: the subscription already knows its subscriber.
+// Any staff member may freeze, unfreeze and renew (SRS 2.4).
 Route::middleware('auth')->group(function () {
     Route::get('subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
     Route::resource('subscribers.subscriptions', SubscriptionController::class)->only(['create', 'store']);
     Route::post('subscriptions/{subscription}/usages', [SubscriptionUsageController::class, 'store'])->name('subscriptions.usages.store');
     Route::post('subscriptions/{subscription}/payments', [PaymentController::class, 'store'])->name('subscriptions.payments.store');
+    Route::post('subscriptions/{subscription}/freezes', [SubscriptionFreezeController::class, 'store'])->name('subscriptions.freezes.store');
+    Route::patch('freezes/{freeze}/unfreeze', [SubscriptionFreezeController::class, 'unfreeze'])->name('freezes.unfreeze');
+    Route::post('subscriptions/{subscription}/renew', [SubscriptionController::class, 'renew'])->name('subscriptions.renew');
 });
 
 Route::middleware(['auth', 'can:cancel-subscription'])->group(function () {

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Subscription;
 
 use App\Enums\SubscriptionStatus;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscriber;
 use App\Models\Subscription;
@@ -362,7 +363,9 @@ class CreateSubscriptionTest extends TestCase
     {
         $employee = User::factory()->employee()->create();
         $subscriber = Subscriber::factory()->create();
-        $this->existingSubscription($subscriber, $state);
+        $previous = $this->existingSubscription($subscriber, $state);
+        // Paid in full, so nothing is owed (BR-06 also refuses a new subscription).
+        Payment::factory()->for($previous)->create(['amount' => $previous->price_snapshot]);
         $plan = $this->plan();
 
         $this->actingAs($employee)
@@ -376,6 +379,44 @@ class CreateSubscriptionTest extends TestCase
 
         $this->assertSame(2, $subscriber->subscriptions()->count());
         $this->assertSame(1, $subscriber->subscriptions()->where('status', SubscriptionStatus::PendingPayment->value)->count());
+    }
+
+    public function test_new_subscription_is_refused_while_money_is_owed_and_allowed_once_paid(): void
+    {
+        $employee = User::factory()->employee()->create();
+        $subscriber = Subscriber::factory()->create();
+        $owing = Subscription::factory()->for($subscriber)->expired()->create(['price_snapshot' => '80.00']);
+        Payment::factory()->for($owing)->create(['amount' => '50.00']);
+        // A cancelled subscription's balance isn't owed.
+        Subscription::factory()->for($subscriber)->cancelled()->create(['price_snapshot' => '40.00', 'starts_on' => today()->subDays(90)]);
+        $plan = $this->plan();
+        $owed = "The subscriber still owes \u{2066}30.00 ".config('app.currency')."\u{2069}. Record the remaining payments before adding a subscription.";
+
+        $this->actingAs($employee)
+            ->get(route('subscribers.show', $subscriber))
+            ->assertOk()
+            ->assertSee($owed)
+            ->assertDontSee(route('subscribers.subscriptions.create', $subscriber));
+
+        $this->actingAs($employee)
+            ->get(route('subscribers.subscriptions.create', $subscriber))
+            ->assertRedirect(route('subscribers.show', $subscriber))
+            ->assertSessionHasErrors(['subscription' => $owed]);
+
+        $this->store($subscriber, ['plan_id' => $plan->id, 'starts_on' => '2026-12-09'], $employee)
+            ->assertSessionHasErrors(['subscription' => $owed]);
+        $this->assertSame(2, $subscriber->subscriptions()->count());
+
+        Payment::factory()->for($owing)->create(['amount' => '30.00']);
+
+        $this->actingAs($employee)
+            ->get(route('subscribers.subscriptions.create', $subscriber))
+            ->assertOk();
+
+        $this->store($subscriber, ['plan_id' => $plan->id, 'starts_on' => '2026-12-09'], $employee)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('subscribers.show', $subscriber));
+        $this->assertSame(3, $subscriber->subscriptions()->count());
     }
 
     public function test_another_subscribers_current_subscription_does_not_block(): void

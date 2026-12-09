@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\FreezeStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
 use App\Models\Plan;
 use App\Models\Subscriber;
 use App\Models\Subscription;
+use App\Models\SubscriptionFreeze;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -100,41 +102,114 @@ class SubscriptionService
                 ]);
             }
 
-            $subscription = new Subscription;
-            $subscription->subscriber_id = $subscriber->id;
-            $subscription->plan_id = $plan->id;
-            $subscription->starts_on = $startsOn;
-            $subscription->ends_on = $startsOn->copy()->addDays($plan->duration_days - 1);
-            $subscription->price_snapshot = $plan->price;
-            $subscription->duration_days_snapshot = $plan->duration_days;
-            $subscription->max_freeze_days_snapshot = $plan->max_freeze_days;
-            $subscription->included_minutes_snapshot = $plan->isHourBundle() ? $plan->included_hours * 60 : null;
-            $subscription->status = SubscriptionStatus::PendingPayment;
-            $subscription->created_by = $userId ?? Auth::id();
-            $subscription->save();
+            // BR-06 applies to a new subscription too (owner, 2026-12-09), checked under the subscriber lock.
+            $owed = $this->owedBy($subscriber);
 
-            // A free plan owes nothing, so there is no payment to activate it: it is
-            // treated as fully paid at once (owner decision, 2026-12-09).
-            if (bccomp((string) $subscription->price_snapshot, '0', 2) === 0) {
-                $this->markFullyPaid($subscription);
+            if (bccomp($owed, '0', 2) > 0) {
+                throw ValidationException::withMessages([
+                    'subscription' => $this->owedRefusal($owed),
+                ]);
             }
 
-            return $subscription;
+            return $this->startPeriod($subscriber, $plan, $startsOn, null, $userId);
         });
     }
 
     /**
-     * Whether staff may start a new subscription for this subscriber (active, and no
-     * current subscription — D-06). create() repeats the check under a row lock.
+     * Saves a new period awaiting payment, with the plan's current terms copied as snapshots.
+     * Used by create() and by RenewalService (with the period it renews); the callers run
+     * their checks and hold the row locks.
      */
-    public function canCreateFor(Subscriber $subscriber): bool
+    public function startPeriod(Subscriber $subscriber, Plan $plan, Carbon $startsOn, ?Subscription $previous = null, ?int $userId = null): Subscription
     {
-        return $subscriber->is_active && ! $this->hasOpenSubscription($subscriber);
+        $subscription = new Subscription;
+        $subscription->subscriber_id = $subscriber->id;
+        $subscription->plan_id = $plan->id;
+        $subscription->previous_subscription_id = $previous?->id;
+        $subscription->starts_on = $startsOn;
+        $subscription->ends_on = $startsOn->copy()->addDays($plan->duration_days - 1);
+        $subscription->price_snapshot = $plan->price;
+        $subscription->duration_days_snapshot = $plan->duration_days;
+        $subscription->max_freeze_days_snapshot = $plan->max_freeze_days;
+        $subscription->included_minutes_snapshot = $plan->isHourBundle() ? $plan->included_hours * 60 : null;
+        $subscription->status = SubscriptionStatus::PendingPayment;
+        $subscription->created_by = $userId ?? Auth::id();
+        $subscription->save();
+
+        // A free plan owes nothing, so there is no payment to activate it: it is
+        // treated as fully paid at once (owner decision, 2026-12-09).
+        if (bccomp((string) $subscription->price_snapshot, '0', 2) === 0) {
+            $this->markFullyPaid($subscription);
+        }
+
+        return $subscription;
     }
 
+    /**
+     * Why staff can't start a new subscription for this subscriber now, or null when they can:
+     * inactive subscriber, a current subscription (D-06), or money still owed (BR-06).
+     * create() repeats the checks under a row lock. $owed may be passed when already known.
+     */
+    public function createRefusal(Subscriber $subscriber, ?string $owed = null): ?string
+    {
+        if (! $subscriber->is_active) {
+            return __('This subscriber is inactive.');
+        }
+
+        if ($this->hasOpenSubscription($subscriber)) {
+            return __('This subscriber already has a current subscription (awaiting payment, scheduled, active or frozen).');
+        }
+
+        $owed ??= $this->owedBy($subscriber);
+
+        return bccomp($owed, '0', 2) > 0 ? $this->owedRefusal($owed) : null;
+    }
+
+    public function canCreateFor(Subscriber $subscriber): bool
+    {
+        return $this->createRefusal($subscriber) === null;
+    }
+
+    /**
+     * What the subscriber still owes over all subscriptions that aren't cancelled, read fresh
+     * from the database (PaymentService::remainingForSubscriber() works on loaded data).
+     */
+    public function owedBy(Subscriber $subscriber): string
+    {
+        return $subscriber->subscriptions()
+            ->select(['id', 'price_snapshot', 'status'])
+            ->where('status', '!=', SubscriptionStatus::Cancelled->value)
+            ->withSum(['payments as paid_sum' => fn (Builder $query) => $query->where('status', PaymentStatus::Confirmed->value)], 'amount')
+            ->get()
+            ->reduce(fn (string $total, Subscription $subscription): string => bcadd($total, $subscription->remainingAmount(), 2), '0.00');
+    }
+
+    /**
+     * The amount with its currency, isolated so they keep their order in Arabic text.
+     */
+    public function isolatedAmount(string $amount): string
+    {
+        return "\u{2066}".$amount.' '.config('app.currency')."\u{2069}";
+    }
+
+    /**
+     * A renewal fully paid after its planned start starts on the payment day instead, and its
+     * end moves by the same days, so no paid day is lost (owner, 2026-12-09).
+     */
     public function markFullyPaid(Subscription $subscription): void
     {
-        $to = $subscription->starts_on->lte(today())
+        $today = today();
+        $attributes = [];
+
+        if ($subscription->previous_subscription_id !== null && $subscription->starts_on->lt($today)) {
+            $late = (int) $subscription->starts_on->diffInDays($today);
+            $attributes = [
+                'starts_on' => $today,
+                'ends_on' => $subscription->ends_on->copy()->addDays($late),
+            ];
+        }
+
+        $to = ($attributes['starts_on'] ?? $subscription->starts_on)->lte($today)
             ? SubscriptionStatus::Active
             : SubscriptionStatus::Scheduled;
 
@@ -142,18 +217,186 @@ class SubscriptionService
             $subscription,
             [SubscriptionStatus::PendingPayment],
             $to,
-            __('Only a subscription awaiting payment can be marked as paid.')
+            __('Only a subscription awaiting payment can be marked as paid.'),
+            $attributes
         );
+
+        // A renewal that starts now: the period it renews ended, even if the nightly update
+        // hasn't expired it yet, so two periods are never active together.
+        if ($to === SubscriptionStatus::Active && $subscription->previous_subscription_id !== null) {
+            Subscription::whereKey($subscription->previous_subscription_id)
+                ->where('status', SubscriptionStatus::Active->value)
+                ->where('ends_on', '<', $today)
+                ->update(['status' => SubscriptionStatus::Expired->value]);
+        }
     }
 
-    public function cancel(Subscription $subscription): void
+    /**
+     * Cancels a subscription and closes its open freezes in the same transaction, so none
+     * stays planned or running forever: a planned one is cancelled (0 days), a running one
+     * ends today with the days before today (D-03). The end date doesn't move.
+     */
+    public function cancel(Subscription $subscription, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($subscription, $userId): void {
+            Subscription::whereKey($subscription->id)->lockForUpdate()->first();
+
+            $this->transition(
+                $subscription,
+                array_values(array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status): bool => $status->isCancellable())),
+                SubscriptionStatus::Cancelled,
+                __('This subscription can no longer be cancelled.')
+            );
+
+            $today = today();
+            $userId ??= Auth::id();
+
+            foreach ($subscription->freezes()->whereIn('status', array_map(fn (FreezeStatus $status): string => $status->value, FreezeStatus::open()))->get() as $freeze) {
+                $running = $freeze->status === FreezeStatus::Running;
+
+                SubscriptionFreeze::whereKey($freeze->id)
+                    ->where('status', $freeze->status->value)
+                    ->update([
+                        'status' => $running ? FreezeStatus::Ended->value : FreezeStatus::Cancelled->value,
+                        'days' => $running ? min((int) $freeze->starts_on->diffInDays($today), $freeze->plannedDays()) : 0,
+                        'unfrozen_on' => $today,
+                        'unfrozen_by' => $userId,
+                    ]);
+            }
+        });
+    }
+
+    /**
+     * Expires one active period whose end date has passed (used by renewal before the
+     * nightly update has run, so two periods are never active together).
+     */
+    public function expire(Subscription $subscription): void
     {
         $this->transition(
             $subscription,
-            array_values(array_filter(SubscriptionStatus::cases(), fn (SubscriptionStatus $status): bool => $status->isCancellable())),
-            SubscriptionStatus::Cancelled,
-            __('This subscription can no longer be cancelled.')
+            [SubscriptionStatus::Active],
+            SubscriptionStatus::Expired,
+            __('Only an active subscription can expire.')
         );
+    }
+
+    private function owedRefusal(string $owed): string
+    {
+        return __('The subscriber still owes :amount. Record the remaining payments before adding a subscription.', [
+            'amount' => $this->isolatedAmount($owed),
+        ]);
+    }
+
+    public function freeze(Subscription $subscription): void
+    {
+        $this->transition(
+            $subscription,
+            [SubscriptionStatus::Active],
+            SubscriptionStatus::Frozen,
+            __('Only an active subscription can be frozen.')
+        );
+    }
+
+    /**
+     * Ends a running freeze and moves the end date by the days it counted (D-03).
+     * The caller holds the subscription row lock. Returns false, with nothing changed,
+     * when the freeze is no longer running.
+     */
+    public function endFreeze(Subscription $locked, SubscriptionFreeze $freeze, int $days, ?Carbon $unfrozenOn, ?int $unfrozenBy): bool
+    {
+        $attributes = [
+            'status' => FreezeStatus::Ended->value,
+            'days' => $days,
+            'unfrozen_on' => $unfrozenOn,
+            'unfrozen_by' => $unfrozenBy,
+        ];
+
+        $updated = SubscriptionFreeze::whereKey($freeze->id)
+            ->where('status', FreezeStatus::Running->value)
+            ->update($attributes);
+
+        if ($updated === 0) {
+            return false;
+        }
+
+        $freeze->forceFill($attributes)->syncOriginal();
+
+        $this->transition(
+            $locked,
+            [SubscriptionStatus::Frozen],
+            SubscriptionStatus::Active,
+            __('Only a frozen subscription can be unfrozen.'),
+            ['ends_on' => $locked->ends_on->copy()->addDays($days)]
+        );
+
+        return true;
+    }
+
+    /**
+     * Starts the planned freezes whose first day has come and ends the running ones whose
+     * last day has passed, oldest first, so missed days are caught up. Each subscription
+     * runs in its own transaction under a row lock; a subscription that is no longer
+     * active or frozen (cancelled, expired) is skipped, never refused.
+     *
+     * @return array{started: int, ended: int}
+     */
+    public function applyDueFreezes(): array
+    {
+        $today = today();
+
+        $subscriptionIds = SubscriptionFreeze::query()
+            ->where(fn (Builder $query) => $query
+                ->where('status', FreezeStatus::Planned->value)
+                ->where('starts_on', '<=', $today))
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status', FreezeStatus::Running->value)
+                ->where('ends_on', '<', $today))
+            ->distinct()
+            ->pluck('subscription_id');
+
+        $started = 0;
+        $ended = 0;
+
+        foreach ($subscriptionIds as $subscriptionId) {
+            DB::transaction(function () use ($subscriptionId, $today, &$started, &$ended): void {
+                $subscription = Subscription::whereKey($subscriptionId)->lockForUpdate()->first();
+
+                if ($subscription === null) {
+                    return;
+                }
+
+                $freezes = $subscription->freezes()
+                    ->whereIn('status', array_map(fn (FreezeStatus $status): string => $status->value, FreezeStatus::open()))
+                    ->where('starts_on', '<=', $today)
+                    ->orderBy('starts_on')
+                    ->orderBy('id')
+                    ->get();
+
+                foreach ($freezes as $freeze) {
+                    if ($freeze->status === FreezeStatus::Planned && $subscription->status === SubscriptionStatus::Active) {
+                        $updated = SubscriptionFreeze::whereKey($freeze->id)
+                            ->where('status', FreezeStatus::Planned->value)
+                            ->update(['status' => FreezeStatus::Running->value]);
+
+                        if ($updated === 1) {
+                            $freeze->status = FreezeStatus::Running;
+                            $freeze->syncOriginalAttribute('status');
+                            $this->freeze($subscription);
+                            $started++;
+                        }
+                    }
+
+                    if ($freeze->status === FreezeStatus::Running
+                        && $freeze->ends_on->lt($today)
+                        && $subscription->status === SubscriptionStatus::Frozen
+                        && $this->endFreeze($subscription, $freeze, $freeze->plannedDays(), null, null)) {
+                        $ended++;
+                    }
+                }
+            });
+        }
+
+        return ['started' => $started, 'ended' => $ended];
     }
 
     public function activateDue(): int
@@ -174,29 +417,33 @@ class SubscriptionService
 
     /**
      * Activation runs first, so a scheduled subscription whose end date has also passed
-     * ends up expired in the same run.
+     * ends up expired in the same run. Freezes run before expiry, so expiry sees the end
+     * dates that ended freezes moved.
      *
-     * @return array{activated: int, expired: int}
+     * @return array{activated: int, started: int, ended: int, expired: int}
      */
     public function updateStatuses(): array
     {
         $activated = $this->activateDue();
+        $freezes = $this->applyDueFreezes();
         $expired = $this->expireEnded();
 
-        return ['activated' => $activated, 'expired' => $expired];
+        return ['activated' => $activated, 'started' => $freezes['started'], 'ended' => $freezes['ended'], 'expired' => $expired];
     }
 
     /**
      * Changes the status only if it is still one of $from, in a single conditional
-     * update, so a concurrent change can't be overwritten.
+     * update, so a concurrent change can't be overwritten. $attributes are written
+     * in the same update (dates as Carbon values).
      *
      * @param  array<int, SubscriptionStatus>  $from
+     * @param  array<string, mixed>  $attributes
      */
-    private function transition(Subscription $subscription, array $from, SubscriptionStatus $to, string $refusal): void
+    private function transition(Subscription $subscription, array $from, SubscriptionStatus $to, string $refusal, array $attributes = []): void
     {
         $updated = Subscription::whereKey($subscription->id)
             ->whereIn('status', $this->values($from))
-            ->update(['status' => $to->value]);
+            ->update(['status' => $to->value] + $attributes);
 
         if ($updated === 0) {
             throw ValidationException::withMessages([
@@ -205,7 +452,12 @@ class SubscriptionService
         }
 
         $subscription->status = $to;
-        $subscription->syncOriginalAttribute('status');
+
+        foreach ($attributes as $key => $value) {
+            $subscription->setAttribute($key, $value);
+        }
+
+        $subscription->syncOriginalAttributes(['status', ...array_keys($attributes)]);
     }
 
     private function hasOpenSubscription(Subscriber $subscriber): bool

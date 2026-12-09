@@ -47,8 +47,15 @@ class SubscriberService
     {
         return $subscriber->load([
             'subscriptions' => fn (HasMany $query) => $query
-                ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'included_minutes_snapshot', 'status', 'created_at'])
-                ->with('plan:id,name')
+                ->select(['id', 'subscriber_id', 'plan_id', 'previous_subscription_id', 'starts_on', 'ends_on', 'price_snapshot', 'max_freeze_days_snapshot', 'included_minutes_snapshot', 'status', 'created_at'])
+                ->with([
+                    'plan:id,name,is_active',
+                    'freezes' => fn (HasMany $query) => $query
+                        ->select(['id', 'subscription_id', 'starts_on', 'ends_on', 'days', 'status', 'reason', 'performed_by', 'unfrozen_on', 'unfrozen_by'])
+                        ->with(['performer:id,name', 'unfrozenBy:id,name'])
+                        ->orderBy('starts_on')
+                        ->orderBy('id'),
+                ])
                 ->withSum('usages', 'minutes')
                 ->withSum(['payments as paid_sum' => fn (Builder $query) => $query->where('status', PaymentStatus::Confirmed->value)], 'amount')
                 ->orderByDesc('starts_on')

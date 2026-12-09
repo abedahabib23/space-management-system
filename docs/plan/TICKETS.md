@@ -42,11 +42,11 @@
 | SM-403 ✓ | Record payment + activate when fully paid | 4 | M | SM-402 | D-02 ✓ |
 | SM-404 ✓ | Payment history and balances on pages | 4 | S | SM-402, SM-303 | — |
 | SM-405 ✓ | Void payment (Admin) | 4 | S | SM-403 | D-17 ✓ |
-| SM-501 | Freezes table, model | 5 | S | SM-301 | — |
-| SM-502 | Freeze a subscription | 5 | M | SM-501, SM-403 | D-04 |
-| SM-503 | Unfreeze + end-date extension + daily handling | 5 | M | SM-502, SM-304 | D-03 |
-| SM-504 | Renew a subscription | 5 | M | SM-402, SM-503 | D-07 |
-| SM-505 | Freeze and renewal history | 5 | S | SM-502, SM-504 | — |
+| SM-501 ✓ | Freezes table, model | 5 | S | SM-301 | — |
+| SM-502 ✓ | Freeze a subscription | 5 | M | SM-501, SM-403 | D-04 ✓ |
+| SM-503 ✓ | Unfreeze + end-date extension + daily handling | 5 | M | SM-502, SM-304 | D-03 ✓ |
+| SM-504 ✓ | Renew a subscription | 5 | M | SM-402, SM-503 | D-07 ✓ |
+| SM-505 ✓ | Freeze and renewal history | 5 | S | SM-502, SM-504 | — |
 | SM-601 | Dashboard counts and payment totals | 6 | S | SM-404, SM-503 | — |
 | SM-602 | Acceptance tests AC-1…AC-15 | 6 | M | all earlier | — |
 | SM-603 | Final security review + docs update | 6 | S | SM-602 | — |
