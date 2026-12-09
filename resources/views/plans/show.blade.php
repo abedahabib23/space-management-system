@@ -58,6 +58,11 @@
                     <p class="font-medium tabular-nums">{{ trans_choice(':count day|:count days', $plan->duration_days, ['count' => $plan->duration_days]) }}</p>
                 </div>
 
+                <div class="mt-2 flex items-baseline justify-between gap-4 text-sm">
+                    <p class="text-pine/60">{{ __('Hours') }}</p>
+                    <p class="font-medium tabular-nums">{{ $plan->isHourBundle() ? trans_choice(':count hour included|:count hours included', $plan->included_hours, ['count' => $plan->included_hours]) : __('Unlimited during the duration') }}</p>
+                </div>
+
                 @include('plans.partials.freeze-bar', ['plan' => $plan, 'class' => 'mt-3 h-2.5 w-full'])
 
                 <p class="mt-3 inline-flex items-center gap-2 text-[15px]">

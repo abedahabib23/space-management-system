@@ -5,6 +5,8 @@ use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\SubscriberController;
+use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SubscriptionUsageController;
 use Illuminate\Support\Facades\Route;
 
 // The app has no public landing page: the root opens the staff login
@@ -18,6 +20,8 @@ Route::post('/locale', LocaleController::class)->name('locale.update');
 // fails on the integer cast (500); with it the route doesn't match (404).
 Route::pattern('plan', '[0-9]+');
 Route::pattern('subscriber', '[0-9]+');
+Route::pattern('subscription', '[0-9]+');
+Route::pattern('usage', '[0-9]+');
 Route::pattern('user', '[0-9]+');
 
 Route::get('/dashboard', function () {
@@ -52,6 +56,22 @@ Route::middleware(['auth', 'can:manage-plans'])->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::resource('plans', PlanController::class)->only(['index', 'show']);
+});
+
+// Adding is nested under the subscriber, so subscriber_id comes from the bound model, never from input.
+// Cancel is shallow: the subscription already knows its subscriber.
+Route::middleware('auth')->group(function () {
+    Route::get('subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
+    Route::resource('subscribers.subscriptions', SubscriptionController::class)->only(['create', 'store']);
+    Route::post('subscriptions/{subscription}/usages', [SubscriptionUsageController::class, 'store'])->name('subscriptions.usages.store');
+});
+
+Route::middleware(['auth', 'can:cancel-subscription'])->group(function () {
+    Route::patch('subscriptions/{subscription}/cancel', [SubscriptionController::class, 'cancel'])->name('subscriptions.cancel');
+});
+
+Route::middleware(['auth', 'can:delete-usage'])->group(function () {
+    Route::delete('usages/{usage}', [SubscriptionUsageController::class, 'destroy'])->name('usages.destroy');
 });
 
 require __DIR__.'/auth.php';

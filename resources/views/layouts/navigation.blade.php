@@ -10,13 +10,16 @@
                     </a>
                 </div>
 
-                <!-- Navigation Links -->
-                <div class="hidden gap-6 sm:-my-px sm:ms-8 sm:flex lg:ms-10 lg:gap-8">
+                <!-- Navigation Links (wide screens; below lg the menu button opens the same links) -->
+                <div class="hidden gap-8 lg:-my-px lg:ms-10 lg:flex">
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
                     <x-nav-link :href="route('subscribers.index')" :active="request()->routeIs('subscribers.*')">
                         {{ __('Subscribers') }}
+                    </x-nav-link>
+                    <x-nav-link :href="route('subscriptions.index')" :active="request()->routeIs('subscriptions.*')">
+                        {{ __('Subscriptions') }}
                     </x-nav-link>
                     <x-nav-link :href="route('plans.index')" :active="request()->routeIs('plans.*')">
                         {{ __('Plans') }}
@@ -30,7 +33,7 @@
             </div>
 
             <!-- Settings Dropdown -->
-            <div class="hidden sm:flex sm:items-center sm:gap-3 sm:ms-6 lg:gap-4">
+            <div class="hidden lg:flex lg:items-center lg:gap-4 lg:ms-6">
                 <x-locale-switch class="whitespace-nowrap px-1 py-2 text-sage transition-colors hover:text-white focus-visible:ring-tape" />
 
                 <x-dropdown align="right" width="48">
@@ -66,7 +69,7 @@
             </div>
 
             <!-- Hamburger -->
-            <div class="-me-2 flex items-center gap-2 sm:hidden">
+            <div class="-me-2 flex items-center gap-2 lg:hidden">
                 <x-locale-switch class="px-2 py-2 text-sage transition-colors hover:text-white focus-visible:ring-tape" />
 
                 <button @click="open = ! open" :aria-expanded="open.toString()" aria-label="{{ __('Menu') }}" class="inline-flex items-center justify-center rounded-md p-2 text-sage transition-colors hover:bg-pine-soft hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-tape">
@@ -80,13 +83,16 @@
     </div>
 
     <!-- Responsive Navigation Menu -->
-    <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
+    <div :class="{'block': open, 'hidden': ! open}" class="hidden lg:hidden">
         <div class="pt-2 pb-3 space-y-1">
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('subscribers.index')" :active="request()->routeIs('subscribers.*')">
                 {{ __('Subscribers') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('subscriptions.index')" :active="request()->routeIs('subscriptions.*')">
+                {{ __('Subscriptions') }}
             </x-responsive-nav-link>
             <x-responsive-nav-link :href="route('plans.index')" :active="request()->routeIs('plans.*')">
                 {{ __('Plans') }}

@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\SubscriberFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Subscriber extends Model
 {
@@ -28,5 +29,10 @@ class Subscriber extends Model
     public static function normalizePhone(string $value): string
     {
         return preg_replace('/[\s\-.()]+/', '', trim($value));
+    }
+
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
     }
 }

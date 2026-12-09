@@ -73,6 +73,10 @@
                                 <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-pine/80">
                                     <span class="tabular-nums">{{ trans_choice(':count day|:count days', $plan->duration_days, ['count' => $plan->duration_days]) }}</span>
 
+                                    @if ($plan->isHourBundle())
+                                        <span class="tabular-nums">{{ trans_choice(':count hour included|:count hours included', $plan->included_hours, ['count' => $plan->included_hours]) }}</span>
+                                    @endif
+
                                     <span class="inline-flex items-center gap-2.5">
                                         @include('plans.partials.freeze-bar', ['plan' => $plan, 'class' => 'h-1.5 w-24'])
                                         <span class="tabular-nums">

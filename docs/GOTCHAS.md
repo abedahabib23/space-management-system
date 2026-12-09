@@ -30,3 +30,10 @@ This file records errors whose cause was **not obvious**: a cause far from where
 - **Symptom:** on Arabic pages the phone number or price sat on the left while its heading was on the right.
 - **Cause:** `dir` changes the element's own `text-align: start`, so a `<td dir="ltr">` or `<p dir="ltr">` aligns left in an RTL page. The values need `dir="ltr"` only so the digits and the "ILS" code keep their order.
 - **Fix:** put `dir="ltr"` on an inner `<span>` around the value (it isolates the text without changing the block's alignment). Verified in the browser.
+
+### GOTCHA-004 — `withSum()` gives NULL, not 0, when there are no related rows
+
+- **Date / feature:** 2026-12-09, hours bundles (`Subscription::remainingMinutes()` on the subscriber page).
+- **Symptom:** the subscriber page ran an extra `select sum("minutes") …` for each hours-bundle subscription with no usage entries (8 → 18 queries in the N+1 test).
+- **Cause:** `withSum('usages', 'minutes')` loads `usages_sum_minutes` as NULL when there are no rows, so a fallback like `$this->usages_sum_minutes ?? $this->usages()->sum('minutes')` runs the query every time.
+- **Fix:** check whether the aggregate was loaded with `array_key_exists('usages_sum_minutes', $this->getAttributes())` and cast NULL to 0. Guarded by `SubscriberHoursPageTest` and `SubscriptionRemainingMinutesTest`.

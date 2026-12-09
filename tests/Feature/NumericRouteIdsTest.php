@@ -33,6 +33,11 @@ class NumericRouteIdsTest extends TestCase
             'subscriber edit' => ['GET', '/subscribers/abc/edit'],
             'subscriber deactivate' => ['PATCH', '/subscribers/abc/deactivate'],
             'staff deactivate' => ['PATCH', '/staff/abc/deactivate'],
+            'subscription cancel' => ['PATCH', '/subscriptions/abc/cancel'],
+            'subscription create' => ['GET', '/subscribers/abc/subscriptions/create'],
+            'subscription store' => ['POST', '/subscribers/abc/subscriptions'],
+            'usage store' => ['POST', '/subscriptions/abc/usages'],
+            'usage destroy' => ['DELETE', '/usages/abc'],
         ];
     }
 }

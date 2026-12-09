@@ -24,6 +24,7 @@ class StorePlanRequest extends FormRequest
             'price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
             'duration_days' => ['required', 'integer', 'min:1', 'max:3650'],
             'max_freeze_days' => ['required', 'integer', 'min:0', 'lte:duration_days'],
+            'included_hours' => ['nullable', 'integer', 'min:1', 'max:9999'],
             'features' => ['nullable', 'string', 'max:2000'],
         ];
     }

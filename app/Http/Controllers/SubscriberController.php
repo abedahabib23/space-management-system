@@ -8,12 +8,18 @@ use App\Http\Requests\Subscriber\ToggleSubscriberRequest;
 use App\Http\Requests\Subscriber\UpdateSubscriberRequest;
 use App\Models\Subscriber;
 use App\Services\SubscriberService;
+use App\Services\SubscriptionService;
+use App\Services\SubscriptionUsageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class SubscriberController extends Controller
 {
-    public function __construct(private readonly SubscriberService $subscriberService) {}
+    public function __construct(
+        private readonly SubscriberService $subscriberService,
+        private readonly SubscriptionService $subscriptionService,
+        private readonly SubscriptionUsageService $usageService,
+    ) {}
 
     public function index(IndexSubscriberRequest $request): View
     {
@@ -39,7 +45,11 @@ class SubscriberController extends Controller
 
     public function show(Subscriber $subscriber): View
     {
-        return view('subscribers.show', compact('subscriber'));
+        $subscriber = $this->subscriberService->find($subscriber);
+        $canAddSubscription = $this->subscriptionService->canCreateFor($subscriber);
+        $hourBundle = $this->usageService->currentBundle($subscriber);
+
+        return view('subscribers.show', compact('subscriber', 'canAddSubscription', 'hourBundle'));
     }
 
     public function edit(Subscriber $subscriber): View

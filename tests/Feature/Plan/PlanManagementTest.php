@@ -108,7 +108,7 @@ class PlanManagementTest extends TestCase
         $plan = Plan::factory()->create(['name' => 'Original', 'price' => '10.00', 'is_active' => $active]);
 
         $this->actingAs($this->staff('employee'))
-            ->call($method, str_replace('{id}', (string) $plan->id, $uri), $this->validPayload())
+            ->call($method, str_replace('{id}', (string) $plan->id, $uri), $this->validPayload(['included_hours' => '10']))
             ->assertForbidden();
 
         $plan->refresh();
@@ -117,6 +117,7 @@ class PlanManagementTest extends TestCase
         $this->assertSame('Original', $plan->name);
         $this->assertSame('10.00', $plan->price);
         $this->assertSame($active, $plan->is_active);
+        $this->assertNull($plan->included_hours);
     }
 
     /**
@@ -302,7 +303,78 @@ class PlanManagementTest extends TestCase
             'name longer than 255 characters' => [['name' => str_repeat('a', 256)], 'name'],
             'duplicate name' => [['name' => 'Taken Plan'], 'name'],
             'features longer than 2000 characters' => [['features' => str_repeat('a', 2001)], 'features'],
+            'zero included hours' => [['included_hours' => '0'], 'included_hours'],
+            'negative included hours' => [['included_hours' => '-1'], 'included_hours'],
+            'included hours above maximum' => [['included_hours' => '10000'], 'included_hours'],
+            'fractional included hours' => [['included_hours' => '1.5'], 'included_hours'],
+            'non-numeric included hours' => [['included_hours' => 'abc'], 'included_hours'],
         ];
+    }
+
+    // ---------------------------------------------------------------
+    // Hours bundle (included_hours)
+    // ---------------------------------------------------------------
+
+    #[DataProvider('includedHours')]
+    public function test_included_hours_is_stored_and_empty_means_unlimited(?string $input, ?int $stored): void
+    {
+        $this->actingAs($this->staff('admin'))
+            ->post(route('plans.store'), $this->validPayload(['included_hours' => $input]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('plans.index'));
+
+        $plan = Plan::where('name', 'Monthly Desk')->firstOrFail();
+
+        $this->assertSame($stored, $plan->included_hours);
+        $this->assertSame($stored !== null, $plan->isHourBundle());
+    }
+
+    /**
+     * @return array<string, array{string|null, int|null}>
+     */
+    public static function includedHours(): array
+    {
+        return [
+            'empty' => ['', null],
+            'minimum' => ['1', 1],
+            'maximum' => ['9999', 9999],
+        ];
+    }
+
+    public function test_admin_can_add_and_remove_included_hours_on_update(): void
+    {
+        $admin = $this->staff('admin');
+        $plan = Plan::factory()->create(['name' => 'Monthly Desk', 'included_hours' => null]);
+
+        $this->actingAs($admin)
+            ->put(route('plans.update', $plan), $this->validPayload(['included_hours' => '20']))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('plans.index'));
+        $this->assertSame(20, $plan->fresh()->included_hours);
+
+        $this->actingAs($admin)
+            ->put(route('plans.update', $plan), $this->validPayload(['included_hours' => '']))
+            ->assertSessionHasNoErrors();
+        $this->assertNull($plan->fresh()->included_hours);
+    }
+
+    public function test_plan_pages_show_included_hours_or_unlimited(): void
+    {
+        $employee = $this->staff('employee');
+        $bundle = Plan::factory()->hourBundle(12)->create(['name' => 'Bundle Plan']);
+        $dayPlan = Plan::factory()->create(['name' => 'Day Plan']);
+
+        $this->actingAs($employee)->get(route('plans.index'))
+            ->assertOk()
+            ->assertSee('12 hours included');
+        $this->actingAs($employee)->get(route('plans.show', $bundle))
+            ->assertOk()
+            ->assertSee('12 hours included')
+            ->assertDontSee('Unlimited during the duration');
+        $this->actingAs($employee)->get(route('plans.show', $dayPlan))
+            ->assertOk()
+            ->assertSee('Unlimited during the duration')
+            ->assertDontSee('hours included');
     }
 
     // ---------------------------------------------------------------

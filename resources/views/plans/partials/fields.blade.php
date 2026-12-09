@@ -28,6 +28,14 @@
 
 <p id="max_freeze_days-hint" class="-mt-3 text-sm text-pine/60">{{ __("Max freeze days: 0 means no freezing, and it can't be more than the duration.") }}</p>
 
+<div class="sm:w-1/3">
+    <label for="included_hours" class="ui-label">{{ __('Hours included') }} <span class="font-normal text-pine/60">{{ __('(optional)') }}</span></label>
+    <input id="included_hours" name="included_hours" type="number" step="1" min="1" max="9999" inputmode="numeric" class="ui-input tabular-nums" value="{{ old('included_hours', $plan?->included_hours) }}" autocomplete="off" dir="ltr" aria-describedby="included_hours-hint">
+    <x-input-error class="mt-2 text-red-700!" :messages="$errors->get('included_hours')" />
+</div>
+
+<p id="included_hours-hint" class="-mt-3 text-sm text-pine/60">{{ __('For an hours bundle: the hours to use within the duration. Leave empty for unlimited access during the plan\'s days.') }}</p>
+
 <div>
     <label for="features" class="ui-label">{{ __('Features') }} <span class="font-normal text-pine/60">{{ __('(optional)') }}</span></label>
     <textarea id="features" name="features" rows="5" maxlength="2000" class="ui-textarea" aria-describedby="features-hint">{{ old('features', $plan?->features) }}</textarea>

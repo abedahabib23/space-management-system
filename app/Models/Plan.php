@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\PlanFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -15,6 +16,7 @@ class Plan extends Model
         'name',
         'price',
         'duration_days',
+        'included_hours',
         'features',
         'max_freeze_days',
     ];
@@ -36,8 +38,23 @@ class Plan extends Model
         return [
             'price' => 'decimal:2',
             'duration_days' => 'integer',
+            'included_hours' => 'integer',
             'max_freeze_days' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * An hours bundle gives a number of hours to use within the duration;
+     * otherwise the plan gives unlimited access during its days.
+     */
+    public function isHourBundle(): bool
+    {
+        return $this->included_hours !== null;
+    }
+
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Subscriber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SubscriberService
 {
@@ -39,6 +40,18 @@ class SubscriberService
             ->latest('id')
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    public function find(Subscriber $subscriber): Subscriber
+    {
+        return $subscriber->load([
+            'subscriptions' => fn (HasMany $query) => $query
+                ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'included_minutes_snapshot', 'status'])
+                ->with('plan:id,name')
+                ->withSum('usages', 'minutes')
+                ->orderByDesc('starts_on')
+                ->orderByDesc('id'),
+        ]);
     }
 
     /**

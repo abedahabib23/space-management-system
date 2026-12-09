@@ -31,9 +31,10 @@
 | Private file serving / upload via signed URLs | Framework routes for the `local` disk, enabled by `'serve' => true` | Implemented (framework, unused by app code) | `config/filesystems.php` |
 | User accounts | Breeze staff login (no registration), profile, `role` / `is_active`, Admin-only Gates, inactive-user block, `AdminSeeder` | Implemented | `app/Models/User.php`, `routes/auth.php`, `app/Http/Middleware/EnsureUserIsActive.php`, `app/Providers/AppServiceProvider.php` |
 | Staff management | Admin lists staff, creates employees, deactivates employees | Implemented (no edit, reactivate or admin promotion) | `app/Http/Controllers/StaffController.php`, `app/Services/StaffService.php`, `resources/views/staff/*` |
-| Subscribers | Staff list (search by name or phone, filter by status), add, view and edit subscribers; Admin activates / deactivates | Implemented (no delete; subscriptions and payments not built yet) | `app/Http/Controllers/SubscriberController.php`, `app/Services/SubscriberService.php`, `app/Models/Subscriber.php`, `resources/views/subscribers/*` |
+| Subscribers | Staff list (search by name or phone, filter by status), add, view and edit subscribers; Admin activates / deactivates | Implemented (no delete; payments not built yet) | `app/Http/Controllers/SubscriberController.php`, `app/Services/SubscriberService.php`, `app/Models/Subscriber.php`, `resources/views/subscribers/*` |
 | Interface language | Arabic (default, right-to-left) and English for every page and message; a switch in the top bar and on the sign-in pages, remembered in a cookie | Implemented | `app/Http/Middleware/SetLocale.php`, `app/Http/Controllers/LocaleController.php`, `lang/ar.json`, `lang/ar/*.php`, `resources/views/components/locale-switch.blade.php` |
-| Plans | All staff list (filter by status) and view plans; Admin adds, edits, activates / deactivates | Implemented (no delete; not used by subscriptions yet) | `app/Http/Controllers/PlanController.php`, `app/Services/PlanService.php`, `app/Models/Plan.php`, `resources/views/plans/*` |
+| Plans | All staff list (filter by status) and view plans; Admin adds, edits, activates / deactivates | Implemented (no delete) | `app/Http/Controllers/PlanController.php`, `app/Services/PlanService.php`, `app/Models/Plan.php`, `resources/views/plans/*` |
+| Subscriptions | Staff add a subscription for a subscriber (plan + start date, price copied from the plan); lists of subscriptions ending within 7 days and expired; Admin cancels; a daily command activates and expires them; hours bundles: staff record time used, Admin deletes an entry | Implemented (no payments, freeze or renewal yet) | `app/Http/Controllers/SubscriptionController.php`, `app/Services/SubscriptionService.php`, `app/Models/Subscription.php`, `app/Enums/SubscriptionStatus.php`, `app/Console/Commands/UpdateSubscriptionStatuses.php`, `resources/views/subscriptions/*` |
 | Database-backed sessions, cache and queue | Tables and config so sessions, cache and queued jobs use the database | Implemented (infrastructure only) | `database/migrations/*`, `config/session.php`, `config/cache.php`, `config/queue.php` |
 | `inspire` console command | Artisan command that prints a quote | Implemented (stock) | `routes/console.php` |
 | Space management domain | Spaces, bookings, etc. | Not implemented (no code, routes, models or tables) | — |
@@ -171,7 +172,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 - Every web request: `web` group → `EnsureUserIsActive` → if the user is inactive: logout, invalidate the session, regenerate the CSRF token, redirect to `login` with "Your account is inactive.". No extra queries (it uses the already-resolved user).
 - First Admin: `php artisan db:seed` → `AdminSeeder` → throws a `RuntimeException` for missing keys, an invalid email or a weak password; lowercases the email; does nothing (warning) if the email already exists.
 
-**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); the rest are reserved for later phases (`cancel-subscription`, `void-payment`, `view-payment-totals`).
+**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); Subscriptions (C.11, `cancel-subscription`); the rest are reserved for later phases (`void-payment`, `view-payment-totals`).
 
 **8. Tests**
 - `tests/Feature/Auth/AuthenticationTest.php` (incl. inactive login fails generically, admin logs in, guests redirected from `/dashboard`, `/profile`, `/staff`, `/staff/create`), `RegistrationTest.php` (`GET`/`POST /register` → 404), `EnsureUserIsActiveTest.php`, `GatesTest.php`, and the Breeze-generated `EmailVerificationTest.php`, `PasswordConfirmationTest.php`, `PasswordResetTest.php`, `PasswordUpdateTest.php`.
@@ -247,7 +248,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 
 ### C.8 Subscribers
 
-**1. Description** — Any signed-in staff member (Admin or Employee) lists, searches, adds, views and edits subscribers. The list is paginated (30 per page, newest first) and searchable by name (case-insensitive) or phone, with an Active / Inactive filter. Phones are normalized before validation (spaces, `-`, `.`, `(`, `)` removed) and must be unique; email is optional and unique, and is trimmed and lowercased before validation (so `Ali@Gmail.com` is saved as `ali@gmail.com`). New subscribers are always active; `is_active` never comes from input. Only the Admin can activate or deactivate (`toggle-subscriber`). There is **no delete**. The subscriber page shows empty "Subscriptions" and "Payments" sections; those modules are **not implemented** yet.
+**1. Description** — Any signed-in staff member (Admin or Employee) lists, searches, adds, views and edits subscribers. The list is paginated (30 per page, newest first) and searchable by name (case-insensitive) or phone, with an Active / Inactive filter. Phones are normalized before validation (spaces, `-`, `.`, `(`, `)` removed) and must be unique; email is optional and unique, and is trimmed and lowercased before validation (so `Ali@Gmail.com` is saved as `ali@gmail.com`). New subscribers are always active; `is_active` never comes from input. Only the Admin can activate or deactivate (`toggle-subscriber`). There is **no delete**. The subscriber page lists its current and past subscriptions (C.11) and an empty "Payments" section; payments are **not implemented** yet.
 
 **2. Routes** — `routes/web.php:27-34`:
 
@@ -283,7 +284,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 
 ### C.9 Plans
 
-**1. Description** — Any signed-in staff member (Admin or Employee) lists and views membership plans. The list is paginated (30 per page, ordered by name, then id) with an Active / Inactive filter. Only the Admin (`manage-plans`) adds, edits, activates and deactivates plans; the "Add plan" and "Edit" controls are hidden from Employees. A plan has a `name` that is unique regardless of case ("Gold" and "gold" are the same name; enforced by `Plan::nameTaken()` and the `plans_name_lower_unique` index on `lower(name)`), a `price` (0 to 99,999,999.99, at most 2 decimals, shown with the currency `config('app.currency')` = `ILS`), a `duration_days` (1 to 3650), a `max_freeze_days` (0 = no freezing, never more than the duration) and optional free-text `features` (one per line, max 2000 characters, always escaped; the plan page lists one feature per line and the list previews the first three). All fields are required on update too, so `max_freeze_days ≤ duration_days` always holds. New plans are always active; `is_active` never comes from input. There is **no delete**. Plans aren't used by any other module yet (subscriptions are **not implemented**).
+**1. Description** — Any signed-in staff member (Admin or Employee) lists and views membership plans. The list is paginated (30 per page, ordered by name, then id) with an Active / Inactive filter. Only the Admin (`manage-plans`) adds, edits, activates and deactivates plans; the "Add plan" and "Edit" controls are hidden from Employees. A plan has a `name` that is unique regardless of case ("Gold" and "gold" are the same name; enforced by `Plan::nameTaken()` and the `plans_name_lower_unique` index on `lower(name)`), a `price` (0 to 99,999,999.99, at most 2 decimals, shown with the currency `config('app.currency')` = `ILS`), a `duration_days` (1 to 3650), a `max_freeze_days` (0 = no freezing, never more than the duration), an optional `included_hours` (1 to 9999; set = an **hours bundle** to use within the duration, empty = unlimited access during the plan's days) and optional free-text `features` (one per line, max 2000 characters, always escaped; the plan page lists one feature per line and the list previews the first three). All fields are required on update too, so `max_freeze_days ≤ duration_days` always holds. New plans are always active; `is_active` never comes from input. There is **no delete**. Subscriptions (C.11) use only active plans and copy the plan's price, duration, freeze allowance and included hours when created, so later plan edits don't change them.
 
 **2. Routes** — `routes/web.php:36-45`. The write group is registered **before** the read group; otherwise `plans/{plan}` (show) would match `plans/create`.
 
@@ -343,12 +344,48 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 
 ---
 
+### C.11 Subscriptions
+
+**1. Description** — A subscription links a subscriber to a plan for a period. Any signed-in staff member adds one from the subscriber page: pick an **active** plan and a start date (today or later, `Asia/Jerusalem`). The server copies the plan's price, duration and freeze allowance (`*_snapshot` columns), computes `ends_on = starts_on + duration − 1`, and sets the status to `pending_payment`; there is no price or status field in the form. A subscriber can't get a new subscription while one is **current** (`pending_payment`, `scheduled`, `active` or `frozen`; D-06), or while the subscriber is inactive; the check runs again under a row lock (`lockForUpdate` on the subscriber, inside a transaction) so two simultaneous requests can't both pass on PostgreSQL. Staff see two lists: active subscriptions ending from today to today + 7 (D-15) and expired ones. Only the Admin cancels (`cancel-subscription`), from `pending_payment`, `scheduled`, `active` or `frozen`; cancelled is final. Statuses change only through `SubscriptionService` transitions (a conditional `UPDATE … WHERE status IN (…)`; anything else is refused). `markFullyPaid()` (pending → active, or scheduled when the start is in the future) exists for Phase 4 and has no route yet. Freeze, unfreeze and renewal are Phase 5.
+
+**Hours bundles (D-20, added 2026-12-09)** — When the plan has `included_hours`, the subscription copies it as `included_minutes_snapshot` (hours × 60). On the subscriber page any staff member records the time used (date, hours, minutes; stored in minutes) on the current hours-bundle subscription. `SubscriptionUsageService::record()` locks the subscription row and refuses an entry unless the subscription is an hours bundle and Active, the subscriber is active, the date is between `starts_on` and today (and not after `ends_on`), and the time is more than 0 and no more than the minutes left. When the hours run out the subscription stays Active until its end date and the form is replaced by a note. Only the Admin (`delete-usage`) deletes an entry; its time goes back to the balance. The delete is a **soft delete**: the row keeps `deleted_at` and `deleted_by` as an audit trail (not shown in the interface) and no longer counts or lists. The subscriptions table shows "Hours left" (remaining / included, or "Unlimited").
+
+**2. Routes** — `routes/web.php:59-68`. The subscriber id comes from the URL, never from input.
+
+| Method | URI | Route Name | Controller | Middleware |
+|---|---|---|---|---|
+| GET, HEAD | `subscriptions` | `subscriptions.index` | `SubscriptionController@index` | `web`, `auth` |
+| GET, HEAD | `subscribers/{subscriber}/subscriptions/create` | `subscribers.subscriptions.create` | `SubscriptionController@create` | `web`, `auth` |
+| POST | `subscribers/{subscriber}/subscriptions` | `subscribers.subscriptions.store` | `SubscriptionController@store` | `web`, `auth` |
+| PATCH | `subscriptions/{subscription}/cancel` | `subscriptions.cancel` | `SubscriptionController@cancel` | `web`, `auth`, `can:cancel-subscription` |
+| POST | `subscriptions/{subscription}/usages` | `subscriptions.usages.store` | `SubscriptionUsageController@store` | `web`, `auth` |
+| DELETE | `usages/{usage}` | `usages.destroy` | `SubscriptionUsageController@destroy` | `web`, `auth`, `can:delete-usage` |
+
+Scheduled command: `subscriptions:update-statuses`, daily at 00:05 (`routes/console.php`, `withoutOverlapping`): first `scheduled` → `active` when `starts_on ≤ today`, then `active` → `expired` when `ends_on < today`. Set-based updates; running it twice changes nothing more.
+
+**3. Related Files**
+- Enum: `app/Enums/SubscriptionStatus.php` (`label()`, `isCancellable()`, `isCurrent()`, `blocking()`).
+- Model: `app/Models/Subscription.php` (nothing mass-assignable; casts dates, `price_snapshot` `decimal:2`, status enum; `subscriber()`, `plan()`). `Subscriber::subscriptions()`, `Plan::scopeActive()`. Factory: `database/factories/SubscriptionFactory.php` (one state per status).
+- Service: `app/Services/SubscriptionService.php` — `paginate()` (30 per page), `create()`, `canCreateFor()`, `markFullyPaid()`, `cancel()`, `activateDue()`, `expireEnded()`, `updateStatuses()`. `PlanService::activeOptions()` feeds the plan select; `SubscriberService::find()` eager-loads the subscriber's subscriptions with their plan.
+- Requests: `app/Http/Requests/Subscription/StoreSubscriptionRequest.php` (`plan_id` exists and active, `starts_on` `Y-m-d` today or later), `IndexSubscriptionRequest.php` (`view` = `near_expiry` / `expired`), `CancelSubscriptionRequest.php` (re-checks `cancel-subscription`).
+- Command: `app/Console/Commands/UpdateSubscriptionStatuses.php`.
+- Hours bundles: `app/Models/SubscriptionUsage.php`, `app/Services/SubscriptionUsageService.php` (`currentBundle()`, `record()`, `delete()`), `app/Http/Controllers/SubscriptionUsageController.php`, `app/Http/Requests/SubscriptionUsage/{Store,Delete}SubscriptionUsageRequest.php`, `Subscription::isHourBundle()` / `remainingMinutes()` (uses the `usages_sum_minutes` aggregate loaded by `SubscriberService::find()`), views `resources/views/subscribers/partials/hours-usage.blade.php` and `resources/views/components/duration.blade.php` (minutes shown as "2 h 30 min"). Factory: `SubscriptionUsageFactory`; `hourBundle()` states on the Plan and Subscription factories.
+- Views: `resources/views/subscriptions/{index,create}.blade.php`; the subscriptions section of `resources/views/subscribers/show.blade.php`; the "Subscriptions" menu link.
+
+**4. Database** — `subscriptions` (see E). Create runs in a transaction with the subscriber row locked.
+
+**5. Dependencies** — Subscribers (C.8), Plans (C.9), User Accounts (C.4, `created_by`, the Gate), Interface Language (C.10). The scheduler must run (`php artisan schedule:run` every minute via cron, or `schedule:work`) for statuses to change on their own.
+
+**6. Tests** — `tests/Feature/Subscription/*`, `tests/Unit/Subscription/*`.
+
+---
+
 ## D. Shared Components
 
 | Component | Implementation |
 |---|---|
 | Authentication | Laravel Breeze (Blade) on the `web` session guard, Eloquent `users` provider. No registration. See C.4. |
-| Authorization | Six Admin-only Gates in `app/Providers/AppServiceProvider.php:24-29` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8) and `manage-plans` (C.9). No policies. |
+| Authorization | Seven Admin-only Gates in `app/Providers/AppServiceProvider.php:24-30` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `delete-usage`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8), `manage-plans` (C.9), `cancel-subscription` and `delete-usage` (C.11). No policies. |
 | Middleware | `App\Http\Middleware\SetLocale` then `App\Http\Middleware\EnsureUserIsActive`, appended to the `web` group in `bootstrap/app.php`: sets the interface language (C.10), and logs out inactive users on every web request. Otherwise framework defaults. |
 | Exception handling | `bootstrap/app.php` renders exceptions as JSON when the path matches `api/*` or the request expects JSON. No `api/*` routes exist yet. |
 | Service providers | `app/Providers/AppServiceProvider.php` (Gates in `boot`), registered in `bootstrap/providers.php`. |
@@ -365,12 +402,14 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 | `users` | `App\Models\User` | `0001_01_01_000000_create_users_table.php`; `role`, `is_active` added in `2026_12_08_000000_add_role_and_is_active_to_users_table.php` | Unique `email`; `role` enum `admin`/`employee` (default `employee`); `is_active` boolean (default `true`) |
 | `subscribers` | `App\Models\Subscriber` | `2026_12_08_000001_create_subscribers_table.php` | `full_name`; unique `phone` (16, normalized); nullable unique `email`; nullable `notes` (text); `is_active` boolean (default `true`, indexed) |
 | `plans` | `App\Models\Plan` | `2026_12_08_000002_create_plans_table.php` | Unique `name`; `price` decimal(10,2); `duration_days` unsigned int; nullable `features` (text); `max_freeze_days` unsigned int (default `0`); `is_active` boolean (default `true`, indexed) |
+| `subscriptions` | `App\Models\Subscription` | `2026_12_08_000004_create_subscriptions_table.php` | FKs (restrict on delete) `subscriber_id`, `plan_id`, nullable `previous_subscription_id` (self, for Phase 5 renewal), `created_by` (users); `price_snapshot` decimal(10,2), `duration_days_snapshot`, `max_freeze_days_snapshot`; `starts_on`, `ends_on` (date); `status` enum of the six statuses; indexes `(status, ends_on)` and `(subscriber_id, status)` |
+| `subscription_usages` | `App\Models\SubscriptionUsage` | `2026_12_09_000002_create_subscription_usages_table.php` | FKs (restrict) `subscription_id`, `created_by` (users), nullable `deleted_by` (users); `used_on` date; `minutes` unsigned int; `deleted_at` (soft deletes, added in `2026_12_09_000003_add_soft_deletes_to_subscription_usages_table.php`); index `(subscription_id, used_on)`. `plans.included_hours` and `subscriptions.included_minutes_snapshot` (nullable) were added in `2026_12_09_000001_add_included_hours_to_plans_and_subscriptions.php` |
 | `password_reset_tokens` | — | `0001_01_01_000000_create_users_table.php` | Primary key `email`; used by the Breeze password reset |
 | `sessions` | — | same | `user_id` indexed, no FK constraint |
 | `cache`, `cache_locks` | — | `0001_01_01_000001_create_cache_table.php` | Database cache store |
 | `jobs`, `job_batches`, `failed_jobs` | — | `0001_01_01_000002_create_jobs_table.php` | Database queue |
 
-Relationships: **none** are defined in models, and no foreign key constraints exist in migrations.
+Relationships: `Subscriber::subscriptions()`, `Subscription::subscriber()` / `plan()`. Foreign keys exist only on `subscriptions` and `subscription_usages`; `sessions.user_id` has none.
 
 ```mermaid
 erDiagram
@@ -416,6 +455,11 @@ Output of `php artisan route:list`:
 | Plans | GET, HEAD | `plans/{plan}/edit` | `plans.edit` | `PlanController@edit` |
 | Plans | PATCH | `plans/{plan}/activate` | `plans.activate` | `PlanController@activate` |
 | Plans | PATCH | `plans/{plan}/deactivate` | `plans.deactivate` | `PlanController@deactivate` |
+| Subscriptions | GET, HEAD | `subscriptions` | `subscriptions.index` | `SubscriptionController@index` |
+| Subscriptions | GET, HEAD / POST | `subscribers/{subscriber}/subscriptions/create`, `subscribers/{subscriber}/subscriptions` | `subscribers.subscriptions.create` / `.store` | `SubscriptionController@create` / `@store` |
+| Subscriptions | PATCH | `subscriptions/{subscription}/cancel` | `subscriptions.cancel` | `SubscriptionController@cancel` |
+| Subscriptions (hours) | POST | `subscriptions/{subscription}/usages` | `subscriptions.usages.store` | `SubscriptionUsageController@store` |
+| Subscriptions (hours) | DELETE | `usages/{usage}` | `usages.destroy` | `SubscriptionUsageController@destroy` |
 | Health check | GET, HEAD | `up` | — | `Illuminate\Foundation` health route |
 | File serving | GET, HEAD | `storage/{path}` | `storage.local` | `Illuminate\Filesystem\ServeFile` |
 | File upload | PUT | `storage/{path}` | `storage.local.upload` | `Illuminate\Filesystem\ReceiveFile` |
@@ -486,9 +530,9 @@ Web requests depend on the session store (the `sessions` table under the databas
 1. **No domain features:** no space, room, booking or similar models, migrations, routes, controllers or views exist.
 2. **Authentication (resolved 2026-12-08):** Breeze login is wired up. Registration is closed on purpose. The `verified` middleware on `dashboard` has no effect because `User` doesn't implement `MustVerifyEmail` (decision pending).
 3. **Authorization:** Gates exist (Admin-only); no policies yet. Staff management lacks edit, reactivate and add/promote Admin.
-4. **No relationships or foreign key constraints:** `sessions.user_id` has no FK constraint.
+4. **Foreign keys:** only `subscriptions` has them; `sessions.user_id` has no FK constraint.
 5. **Unused infrastructure:** the queue tables exist with no Job classes, the cache tables exist with no cache usage, and the signed-URL storage routes are unused.
-6. **Tests:** User Accounts, Staff Management, Subscribers and Plans are covered: 209 tests passing on 2026-12-08 (full suite). The health check has no test.
+6. **Tests:** User Accounts, Staff Management, Subscribers, Plans, Interface Language and Subscriptions are covered: 285 tests passing on 2026-12-09 (full suite). The health check has no test.
 7. **Test database differs from the target:** `phpunit.xml` uses in-memory SQLite while the app targets PostgreSQL, so Postgres-specific behaviour is not covered by tests.
 8. **Test command:** on the dev machine (Windows, XAMPP PHP), `php artisan test` ran past 2 minutes without finishing, while `vendor/bin/phpunit` passed. The feature test alone took about 19 s. `CLAUDE.md` now says to use `vendor/bin/phpunit`, but the `composer test` script still calls `php artisan test`.
 9. **Frontend build:** `npm install` and `npm run build` ran on 2026-12-08 (Tailwind 4.3.5). Visual QA of the Breeze pages after the Tailwind v4 class renames was not done.
