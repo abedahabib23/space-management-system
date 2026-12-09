@@ -37,11 +37,11 @@
 | SM-305 ✓ | Cancel subscription (Admin) | 3 | S | SM-301 | — |
 | SM-306 ✓ | Hours bundle plans (`included_hours`, snapshot) | 3 | S | SM-202, SM-302 | D-20 ✓ |
 | SM-307 ✓ | Record and delete hours used | 3 | M | SM-306 | D-20 ✓ |
-| SM-401 | Payments table, model, method enum | 4 | S | SM-301 | D-01 ✓ |
-| SM-402 | Balance calculation (paid / remaining) | 4 | S | SM-401 | D-02 |
-| SM-403 | Record payment + activate when fully paid | 4 | M | SM-402 | D-02 |
-| SM-404 | Payment history and balances on pages | 4 | S | SM-402, SM-303 | — |
-| SM-405 | Void payment (Admin) | 4 | S | SM-403 | D-17 |
+| SM-401 ✓ | Payments table, model, method enum | 4 | S | SM-301 | D-01 ✓ |
+| SM-402 ✓ | Balance calculation (paid / remaining) | 4 | S | SM-401 | D-02 ✓ |
+| SM-403 ✓ | Record payment + activate when fully paid | 4 | M | SM-402 | D-02 ✓ |
+| SM-404 ✓ | Payment history and balances on pages | 4 | S | SM-402, SM-303 | — |
+| SM-405 ✓ | Void payment (Admin) | 4 | S | SM-403 | D-17 ✓ |
 | SM-501 | Freezes table, model | 5 | S | SM-301 | — |
 | SM-502 | Freeze a subscription | 5 | M | SM-501, SM-403 | D-04 |
 | SM-503 | Unfreeze + end-date extension + daily handling | 5 | M | SM-502, SM-304 | D-03 |

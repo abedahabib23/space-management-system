@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
 use Database\Factories\SubscriptionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -73,6 +74,39 @@ class Subscription extends Model
     }
 
     /**
+     * Total of the confirmed payments, as a 2-decimal string. Uses the paid_sum aggregate
+     * when it was loaded (withSum gives NULL when there are no rows), otherwise sums in one query.
+     */
+    public function paidAmount(): string
+    {
+        $paid = array_key_exists('paid_sum', $this->getAttributes())
+            ? $this->paid_sum
+            : $this->payments()->where('status', PaymentStatus::Confirmed->value)->sum('amount');
+
+        return Payment::money($paid);
+    }
+
+    /**
+     * What is still owed: the price snapshot minus the confirmed payments, never below zero.
+     */
+    public function remainingAmount(): string
+    {
+        $remaining = bcsub(Payment::money($this->price_snapshot), $this->paidAmount(), 2);
+
+        return bccomp($remaining, '0', 2) > 0 ? $remaining : '0.00';
+    }
+
+    /**
+     * Whether staff can record a payment now: not cancelled and something is still owed (D-21).
+     * PaymentService::record() checks the same under a row lock.
+     */
+    public function canReceivePayment(): bool
+    {
+        return $this->status !== SubscriptionStatus::Cancelled
+            && bccomp($this->remainingAmount(), '0', 2) > 0;
+    }
+
+    /**
      * The latest date time can be recorded for: today, or the end date if earlier.
      */
     public function lastUsageDate(): Carbon
@@ -93,5 +127,10 @@ class Subscription extends Model
     public function usages(): HasMany
     {
         return $this->hasMany(SubscriptionUsage::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 }

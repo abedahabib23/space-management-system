@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
 use App\Models\Plan;
 use App\Models\Subscriber;
 use App\Models\Subscription;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +39,18 @@ class SubscriptionService
             $query->where('status', SubscriptionStatus::Expired->value)
                 ->orderByDesc('ends_on')
                 ->orderByDesc('id');
+        } elseif (($filters['view'] ?? null) === 'balance') {
+            // Still owed (D-22): the price is above the confirmed payments. The sum is rounded
+            // so a float sum on SQLite compares like the numeric sum on PostgreSQL.
+            $query->where('status', '!=', SubscriptionStatus::Cancelled->value)
+                ->where('price_snapshot', '>', fn (QueryBuilder $query) => $query
+                    ->selectRaw('round(coalesce(sum(amount), 0), 2)')
+                    ->from('payments')
+                    ->whereColumn('payments.subscription_id', 'subscriptions.id')
+                    ->where('payments.status', PaymentStatus::Confirmed->value))
+                ->withSum(['payments as paid_sum' => fn (Builder $query) => $query->where('status', PaymentStatus::Confirmed->value)], 'amount')
+                ->orderBy('starts_on')
+                ->orderBy('id');
         } else {
             $query->where('status', SubscriptionStatus::Active->value)
                 ->whereBetween('ends_on', [today(), today()->addDays(self::NEAR_EXPIRY_DAYS)])
@@ -97,6 +112,12 @@ class SubscriptionService
             $subscription->status = SubscriptionStatus::PendingPayment;
             $subscription->created_by = $userId ?? Auth::id();
             $subscription->save();
+
+            // A free plan owes nothing, so there is no payment to activate it: it is
+            // treated as fully paid at once (owner decision, 2026-12-09).
+            if (bccomp((string) $subscription->price_snapshot, '0', 2) === 0) {
+                $this->markFullyPaid($subscription);
+            }
 
             return $subscription;
         });

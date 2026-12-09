@@ -37,3 +37,10 @@ This file records errors whose cause was **not obvious**: a cause far from where
 - **Symptom:** the subscriber page ran an extra `select sum("minutes") …` for each hours-bundle subscription with no usage entries (8 → 18 queries in the N+1 test).
 - **Cause:** `withSum('usages', 'minutes')` loads `usages_sum_minutes` as NULL when there are no rows, so a fallback like `$this->usages_sum_minutes ?? $this->usages()->sum('minutes')` runs the query every time.
 - **Fix:** check whether the aggregate was loaded with `array_key_exists('usages_sum_minutes', $this->getAttributes())` and cast NULL to 0. Guarded by `SubscriberHoursPageTest` and `SubscriptionRemainingMinutesTest`.
+
+### GOTCHA-005 — Blade: the text `@php` in a comment, or an inline `@php(...)` before a block, breaks the view
+
+- **Date / feature:** 2026-12-09, Phase 4 payments (`resources/views/subscribers/partials/payments.blade.php`).
+- **Symptom:** `subscribers.show` returned 500 with `Undefined variable $orphanErrors`, then with `ParseError: syntax error, unexpected identifier …` in the compiled view.
+- **Cause:** Blade extracts raw `@php … @endphp` blocks **before** it strips `{{-- --}}` comments. An inline `@php($x = …)` placed before a block, or the literal text `@php` inside a comment, is taken as the start of a block and swallows code up to the next `@endphp`.
+- **Fix:** in a view that has a `@php … @endphp` block, don't put an inline `@php(...)` before it (move the line into the block), and never write the text `@php` in a Blade comment. Reproduce with `Blade::compileString()` in tinker.

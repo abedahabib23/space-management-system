@@ -7,6 +7,7 @@ use App\Http\Requests\Subscriber\StoreSubscriberRequest;
 use App\Http\Requests\Subscriber\ToggleSubscriberRequest;
 use App\Http\Requests\Subscriber\UpdateSubscriberRequest;
 use App\Models\Subscriber;
+use App\Services\PaymentService;
 use App\Services\SubscriberService;
 use App\Services\SubscriptionService;
 use App\Services\SubscriptionUsageService;
@@ -19,6 +20,7 @@ class SubscriberController extends Controller
         private readonly SubscriberService $subscriberService,
         private readonly SubscriptionService $subscriptionService,
         private readonly SubscriptionUsageService $usageService,
+        private readonly PaymentService $paymentService,
     ) {}
 
     public function index(IndexSubscriberRequest $request): View
@@ -48,8 +50,10 @@ class SubscriberController extends Controller
         $subscriber = $this->subscriberService->find($subscriber);
         $canAddSubscription = $this->subscriptionService->canCreateFor($subscriber);
         $hourBundle = $this->usageService->currentBundle($subscriber);
+        $payments = $this->paymentService->history($subscriber);
+        $totalRemaining = $this->paymentService->remainingForSubscriber($subscriber);
 
-        return view('subscribers.show', compact('subscriber', 'canAddSubscription', 'hourBundle'));
+        return view('subscribers.show', compact('subscriber', 'canAddSubscription', 'hourBundle', 'payments', 'totalRemaining'));
     }
 
     public function edit(Subscriber $subscriber): View

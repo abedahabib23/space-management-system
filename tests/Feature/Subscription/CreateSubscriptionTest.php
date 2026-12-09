@@ -96,6 +96,32 @@ class CreateSubscriptionTest extends TestCase
         $this->assertSame('2026-12-09', $subscriber->subscriptions()->sole()->ends_on->format('Y-m-d'));
     }
 
+    #[DataProvider('freePlanStarts')]
+    public function test_free_plan_skips_the_payment_step(string $startsOn, SubscriptionStatus $status): void
+    {
+        $subscriber = Subscriber::factory()->create();
+        $plan = $this->plan(['price' => '0.00']);
+
+        $this->store($subscriber, ['plan_id' => $plan->id, 'starts_on' => $startsOn])->assertSessionHasNoErrors();
+
+        $subscription = $subscriber->subscriptions()->sole();
+        $this->assertSame($status, $subscription->status);
+        $this->assertSame('0.00', $subscription->remainingAmount());
+        $this->assertFalse($subscription->canReceivePayment());
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    /**
+     * @return array<string, array{string, SubscriptionStatus}>
+     */
+    public static function freePlanStarts(): array
+    {
+        return [
+            'starting today becomes active' => ['2026-12-09', SubscriptionStatus::Active],
+            'starting later becomes scheduled' => ['2026-12-15', SubscriptionStatus::Scheduled],
+        ];
+    }
+
     // ---------------------------------------------------------------
     // D-18: start date
     // ---------------------------------------------------------------

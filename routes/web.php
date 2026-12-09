@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaffController;
@@ -18,6 +19,7 @@ Route::post('/locale', LocaleController::class)->name('locale.update');
 
 // Model ids are numeric. Without this, /plans/abc reaches the query and PostgreSQL
 // fails on the integer cast (500); with it the route doesn't match (404).
+Route::pattern('payment', '[0-9]+');
 Route::pattern('plan', '[0-9]+');
 Route::pattern('subscriber', '[0-9]+');
 Route::pattern('subscription', '[0-9]+');
@@ -64,6 +66,7 @@ Route::middleware('auth')->group(function () {
     Route::get('subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
     Route::resource('subscribers.subscriptions', SubscriptionController::class)->only(['create', 'store']);
     Route::post('subscriptions/{subscription}/usages', [SubscriptionUsageController::class, 'store'])->name('subscriptions.usages.store');
+    Route::post('subscriptions/{subscription}/payments', [PaymentController::class, 'store'])->name('subscriptions.payments.store');
 });
 
 Route::middleware(['auth', 'can:cancel-subscription'])->group(function () {
@@ -72,6 +75,11 @@ Route::middleware(['auth', 'can:cancel-subscription'])->group(function () {
 
 Route::middleware(['auth', 'can:delete-usage'])->group(function () {
     Route::delete('usages/{usage}', [SubscriptionUsageController::class, 'destroy'])->name('usages.destroy');
+});
+
+// Payments are never edited or deleted (BR-05); a wrong one is voided by an Admin.
+Route::middleware(['auth', 'can:void-payment'])->group(function () {
+    Route::patch('payments/{payment}/void', [PaymentController::class, 'void'])->name('payments.void');
 });
 
 require __DIR__.'/auth.php';

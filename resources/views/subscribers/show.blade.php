@@ -91,6 +91,8 @@
                                     <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Start date') }}</th>
                                     <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('End date') }}</th>
                                     <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Price') }}</th>
+                                    <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Paid') }}</th>
+                                    <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Remaining') }}</th>
                                     <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Hours left') }}</th>
                                     <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Status') }}</th>
                                     <th scope="col" class="px-6 py-3 text-end font-medium sm:pe-8"><span class="sr-only">{{ __('Actions') }}</span></th>
@@ -103,6 +105,14 @@
                                         <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->starts_on->format('Y-m-d') }}</span></td>
                                         <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->ends_on->format('Y-m-d') }}</span></td>
                                         <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->price_snapshot }} {{ config('app.currency') }}</span></td>
+                                        <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->paidAmount() }} {{ config('app.currency') }}</span></td>
+                                        <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80">
+                                            @if ($subscription->status === \App\Enums\SubscriptionStatus::Cancelled)
+                                                —
+                                            @else
+                                                <span dir="ltr">{{ $subscription->remainingAmount() }} {{ config('app.currency') }}</span>
+                                            @endif
+                                        </td>
                                         <td class="whitespace-nowrap px-6 py-3.5 text-pine/80">
                                             @if ($subscription->isHourBundle())
                                                 <x-duration :minutes="$subscription->remainingMinutes()" /> <span class="text-sm text-pine/60">/ <x-duration :minutes="$subscription->included_minutes_snapshot" /></span>
@@ -138,11 +148,6 @@
             @include('subscribers.partials.hours-usage', ['subscription' => $hourBundle])
         @endif
 
-        <div class="grid gap-6 lg:grid-cols-2">
-            <section aria-labelledby="payments-heading" class="ui-panel p-6 sm:p-8">
-                <h2 id="payments-heading" class="text-lg font-semibold">{{ __('Payments') }}</h2>
-                <p class="mt-2 text-[15px] text-pine/70">{{ __('No payments yet.') }}</p>
-            </section>
-        </div>
+        @include('subscribers.partials.payments')
     </div>
 </x-app-layout>

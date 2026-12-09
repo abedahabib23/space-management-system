@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentStatus;
 use App\Models\Subscriber;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,9 +47,10 @@ class SubscriberService
     {
         return $subscriber->load([
             'subscriptions' => fn (HasMany $query) => $query
-                ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'included_minutes_snapshot', 'status'])
+                ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'included_minutes_snapshot', 'status', 'created_at'])
                 ->with('plan:id,name')
                 ->withSum('usages', 'minutes')
+                ->withSum(['payments as paid_sum' => fn (Builder $query) => $query->where('status', PaymentStatus::Confirmed->value)], 'amount')
                 ->orderByDesc('starts_on')
                 ->orderByDesc('id'),
         ]);

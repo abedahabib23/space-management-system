@@ -38,6 +38,8 @@ class NumericRouteIdsTest extends TestCase
             'subscription store' => ['POST', '/subscribers/abc/subscriptions'],
             'usage store' => ['POST', '/subscriptions/abc/usages'],
             'usage destroy' => ['DELETE', '/usages/abc'],
+            'payment store' => ['POST', '/subscriptions/abc/payments'],
+            'payment void' => ['PATCH', '/payments/abc/void'],
         ];
     }
 }

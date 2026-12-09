@@ -11,7 +11,7 @@
     <div class="mx-auto max-w-7xl space-y-6 px-4 pb-16 pt-6 sm:px-6 lg:px-8">
         <nav aria-label="{{ __('Subscriptions') }}" class="flex flex-wrap gap-6 border-b border-rule">
             @php($nearExpiryDays = \App\Services\SubscriptionService::NEAR_EXPIRY_DAYS)
-            @foreach (['near_expiry' => trans_choice('Ending within :count day|Ending within :count days', $nearExpiryDays, ['count' => $nearExpiryDays]), 'expired' => __('Expired')] as $tab => $label)
+            @foreach (['near_expiry' => trans_choice('Ending within :count day|Ending within :count days', $nearExpiryDays, ['count' => $nearExpiryDays]), 'expired' => __('Expired'), 'balance' => __('Has remaining balance')] as $tab => $label)
                 <a href="{{ route('subscriptions.index', ['view' => $tab]) }}"
                    @if ($view === $tab) aria-current="page" @endif
                    @class([
@@ -26,7 +26,13 @@
             @if ($subscriptions->total() === 0)
                 <div class="px-6 py-12">
                     <p class="text-[15px] text-pine">
-                        {{ $view === 'expired' ? __('No expired subscriptions.') : trans_choice('No subscriptions end in the next :count day.|No subscriptions end in the next :count days.', $nearExpiryDays, ['count' => $nearExpiryDays]) }}
+                        @if ($view === 'expired')
+                            {{ __('No expired subscriptions.') }}
+                        @elseif ($view === 'balance')
+                            {{ __('No subscriptions have a remaining balance.') }}
+                        @else
+                            {{ trans_choice('No subscriptions end in the next :count day.|No subscriptions end in the next :count days.', $nearExpiryDays, ['count' => $nearExpiryDays]) }}
+                        @endif
                     </p>
                 </div>
             @else
@@ -39,6 +45,11 @@
                                 <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Plan') }}</th>
                                 <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Start date') }}</th>
                                 <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('End date') }}</th>
+                                @if ($view === 'balance')
+                                    <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Price') }}</th>
+                                    <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Paid') }}</th>
+                                    <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Remaining') }}</th>
+                                @endif
                                 <th scope="col" class="px-6 py-3 text-start font-medium">{{ __('Status') }}</th>
                             </tr>
                         </thead>
@@ -52,6 +63,11 @@
                                     <td class="whitespace-nowrap px-6 py-3.5 text-pine/80">{{ $subscription->plan->name }}</td>
                                     <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->starts_on->format('Y-m-d') }}</span></td>
                                     <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->ends_on->format('Y-m-d') }}</span></td>
+                                    @if ($view === 'balance')
+                                        <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->price_snapshot }} {{ config('app.currency') }}</span></td>
+                                        <td class="whitespace-nowrap px-6 py-3.5 tabular-nums text-pine/80"><span dir="ltr">{{ $subscription->paidAmount() }} {{ config('app.currency') }}</span></td>
+                                        <td class="whitespace-nowrap px-6 py-3.5 font-medium tabular-nums"><span dir="ltr">{{ $subscription->remainingAmount() }} {{ config('app.currency') }}</span></td>
+                                    @endif
                                     <td class="whitespace-nowrap px-6 py-3.5 text-sm">{{ $subscription->status->label() }}</td>
                                 </tr>
                             @endforeach

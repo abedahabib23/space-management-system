@@ -34,7 +34,8 @@
 | Subscribers | Staff list (search by name or phone, filter by status), add, view and edit subscribers; Admin activates / deactivates | Implemented (no delete; payments not built yet) | `app/Http/Controllers/SubscriberController.php`, `app/Services/SubscriberService.php`, `app/Models/Subscriber.php`, `resources/views/subscribers/*` |
 | Interface language | Arabic (default, right-to-left) and English for every page and message; a switch in the top bar and on the sign-in pages, remembered in a cookie | Implemented | `app/Http/Middleware/SetLocale.php`, `app/Http/Controllers/LocaleController.php`, `lang/ar.json`, `lang/ar/*.php`, `resources/views/components/locale-switch.blade.php` |
 | Plans | All staff list (filter by status) and view plans; Admin adds, edits, activates / deactivates | Implemented (no delete) | `app/Http/Controllers/PlanController.php`, `app/Services/PlanService.php`, `app/Models/Plan.php`, `resources/views/plans/*` |
-| Subscriptions | Staff add a subscription for a subscriber (plan + start date, price copied from the plan); lists of subscriptions ending within 7 days and expired; Admin cancels; a daily command activates and expires them; hours bundles: staff record time used, Admin deletes an entry | Implemented (no payments, freeze or renewal yet) | `app/Http/Controllers/SubscriptionController.php`, `app/Services/SubscriptionService.php`, `app/Models/Subscription.php`, `app/Enums/SubscriptionStatus.php`, `app/Console/Commands/UpdateSubscriptionStatuses.php`, `resources/views/subscriptions/*` |
+| Subscriptions | Staff add a subscription for a subscriber (plan + start date, price copied from the plan); lists of subscriptions ending within 7 days and expired; Admin cancels; a daily command activates and expires them; hours bundles: staff record time used, Admin deletes an entry | Implemented (no freeze or renewal yet) | `app/Http/Controllers/SubscriptionController.php`, `app/Services/SubscriptionService.php`, `app/Models/Subscription.php`, `app/Enums/SubscriptionStatus.php`, `app/Console/Commands/UpdateSubscriptionStatuses.php`, `resources/views/subscriptions/*` |
+| Payments | Staff record manual payments (full or partial) on the subscriber page; a fully paid pending subscription becomes active or scheduled; Admin voids a payment with a reason; "Has remaining balance" list | Implemented | `app/Http/Controllers/PaymentController.php`, `app/Services/PaymentService.php`, `app/Models/Payment.php`, `app/Enums/{PaymentMethod,PaymentStatus}.php`, `resources/views/subscribers/partials/payments.blade.php` |
 | Database-backed sessions, cache and queue | Tables and config so sessions, cache and queued jobs use the database | Implemented (infrastructure only) | `database/migrations/*`, `config/session.php`, `config/cache.php`, `config/queue.php` |
 | `inspire` console command | Artisan command that prints a quote | Implemented (stock) | `routes/console.php` |
 | Space management domain | Spaces, bookings, etc. | Not implemented (no code, routes, models or tables) | — |
@@ -172,7 +173,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 - Every web request: `web` group → `EnsureUserIsActive` → if the user is inactive: logout, invalidate the session, regenerate the CSRF token, redirect to `login` with "Your account is inactive.". No extra queries (it uses the already-resolved user).
 - First Admin: `php artisan db:seed` → `AdminSeeder` → throws a `RuntimeException` for missing keys, an invalid email or a weak password; lowercases the email; does nothing (warning) if the email already exists.
 
-**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); Subscriptions (C.11, `cancel-subscription`); the rest are reserved for later phases (`void-payment`, `view-payment-totals`).
+**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); Subscriptions (C.11, `cancel-subscription`, `delete-usage`), Payments (C.12, `void-payment`); `view-payment-totals` is reserved for the Phase 6 dashboard.
 
 **8. Tests**
 - `tests/Feature/Auth/AuthenticationTest.php` (incl. inactive login fails generically, admin logs in, guests redirected from `/dashboard`, `/profile`, `/staff`, `/staff/create`), `RegistrationTest.php` (`GET`/`POST /register` → 404), `EnsureUserIsActiveTest.php`, `GatesTest.php`, and the Breeze-generated `EmailVerificationTest.php`, `PasswordConfirmationTest.php`, `PasswordResetTest.php`, `PasswordUpdateTest.php`.
@@ -380,12 +381,40 @@ Scheduled command: `subscriptions:update-statuses`, daily at 00:05 (`routes/cons
 
 ---
 
+### C.12 Payments
+
+**1. Description** — Manual payments only (D-01: no gateway, invoices or refunds). Any staff member records a payment on the subscriber page for a subscription that is not cancelled and still owes money (D-21): amount (0 < amount ≤ remaining, 2 decimals; partial payments allowed, D-02), date (not in the future and not before the day the subscription was added, D-24), method (cash, bank transfer, card) and an optional reference. Each form carries a one-time `form_token` (unique index): resubmitting the same form creates no second payment and shows "Payment Already Recorded" (AC-7). Recording runs in one transaction with `lockForUpdate` on the subscription; when a `pending_payment` subscription reaches 0 it becomes active, or scheduled when its start is in the future (`SubscriptionService::markFullyPaid()`, AC-5). A subscription on a free plan (price 0) is treated as paid when it is created (D-23). Payments are never edited or deleted (BR-05). The Admin (`void-payment`) voids a payment with a required reason: it stays in the history, marked voided with who and when, stops counting, and the subscription's status never changes (D-17). Balances are computed from confirmed payments only; nothing is stored separately. Money is handled as decimal strings with bcmath, never floats.
+
+**2. Routes**
+
+| Method | URI | Route Name | Controller | Middleware |
+|---|---|---|---|---|
+| POST | `subscriptions/{subscription}/payments` | `subscriptions.payments.store` | `PaymentController@store` | `web`, `auth` |
+| PATCH | `payments/{payment}/void` | `payments.void` | `PaymentController@void` | `web`, `auth`, `can:void-payment` |
+
+The "Has remaining balance" list is `GET subscriptions?view=balance` (`subscriptions.index`, C.11).
+
+**3. Related Files**
+- Enums: `app/Enums/PaymentMethod.php`, `app/Enums/PaymentStatus.php` (`label()` via `__()`).
+- Model: `app/Models/Payment.php` (nothing mass-assignable; `money()` normalizes amounts and database sums to 2-decimal strings; `subscription()`, `recorder()`, `voider()`). `Subscription::payments()`, `paidAmount()`, `remainingAmount()`, `canReceivePayment()` (use the `paid_sum` aggregate loaded by `SubscriberService::find()`; NULL means 0, GOTCHA-004). Factory: `database/factories/PaymentFactory.php` (`confirmed()`, `voided()`).
+- Service: `app/Services/PaymentService.php` — `record()`, `void()` (one conditional update), `history()` (one query plus recorder/voider), `remainingForSubscriber()`.
+- Requests: `app/Http/Requests/Payment/StorePaymentRequest.php` (error bag `payment-{subscription id}`), `VoidPaymentRequest.php` (re-checks `void-payment`; `void_reason` required, max 500; bag `void-{payment id}`).
+- Views: `resources/views/subscribers/partials/payments.blade.php` (total remaining, a form per payable subscription, history with the void control; refusals whose form is no longer drawn show at the top); Paid and Remaining columns in `subscribers/show.blade.php`; the third tab in `subscriptions/index.blade.php`.
+
+**4. Database** — `payments` (see E).
+
+**5. Dependencies** — Subscriptions (C.11), User Accounts (C.4, `void-payment`), Interface Language (C.10). Production PHP needs the **bcmath** extension, declared as `ext-bcmath` in `composer.json` (2026-12-09), so `composer install` refuses a server without it.
+
+**6. Tests** — `tests/Feature/Payment/*`, `tests/Unit/Subscription/SubscriptionPaymentBalanceTest.php`, `tests/Feature/Database/PaymentsTableTest.php`.
+
+---
+
 ## D. Shared Components
 
 | Component | Implementation |
 |---|---|
 | Authentication | Laravel Breeze (Blade) on the `web` session guard, Eloquent `users` provider. No registration. See C.4. |
-| Authorization | Seven Admin-only Gates in `app/Providers/AppServiceProvider.php:24-30` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `delete-usage`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8), `manage-plans` (C.9), `cancel-subscription` and `delete-usage` (C.11). No policies. |
+| Authorization | Seven Admin-only Gates in `app/Providers/AppServiceProvider.php:24-30` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `delete-usage`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8), `manage-plans` (C.9), `cancel-subscription` and `delete-usage` (C.11), `void-payment` (C.12). No policies. |
 | Middleware | `App\Http\Middleware\SetLocale` then `App\Http\Middleware\EnsureUserIsActive`, appended to the `web` group in `bootstrap/app.php`: sets the interface language (C.10), and logs out inactive users on every web request. Otherwise framework defaults. |
 | Exception handling | `bootstrap/app.php` renders exceptions as JSON when the path matches `api/*` or the request expects JSON. No `api/*` routes exist yet. |
 | Service providers | `app/Providers/AppServiceProvider.php` (Gates in `boot`), registered in `bootstrap/providers.php`. |
@@ -404,12 +433,13 @@ Scheduled command: `subscriptions:update-statuses`, daily at 00:05 (`routes/cons
 | `plans` | `App\Models\Plan` | `2026_12_08_000002_create_plans_table.php` | Unique `name`; `price` decimal(10,2); `duration_days` unsigned int; nullable `features` (text); `max_freeze_days` unsigned int (default `0`); `is_active` boolean (default `true`, indexed) |
 | `subscriptions` | `App\Models\Subscription` | `2026_12_08_000004_create_subscriptions_table.php` | FKs (restrict on delete) `subscriber_id`, `plan_id`, nullable `previous_subscription_id` (self, for Phase 5 renewal), `created_by` (users); `price_snapshot` decimal(10,2), `duration_days_snapshot`, `max_freeze_days_snapshot`; `starts_on`, `ends_on` (date); `status` enum of the six statuses; indexes `(status, ends_on)` and `(subscriber_id, status)` |
 | `subscription_usages` | `App\Models\SubscriptionUsage` | `2026_12_09_000002_create_subscription_usages_table.php` | FKs (restrict) `subscription_id`, `created_by` (users), nullable `deleted_by` (users); `used_on` date; `minutes` unsigned int; `deleted_at` (soft deletes, added in `2026_12_09_000003_add_soft_deletes_to_subscription_usages_table.php`); index `(subscription_id, used_on)`. `plans.included_hours` and `subscriptions.included_minutes_snapshot` (nullable) were added in `2026_12_09_000001_add_included_hours_to_plans_and_subscriptions.php` |
+| `payments` | `App\Models\Payment` | `2026_12_09_000004_create_payments_table.php` | FKs (restrict) `subscription_id`, `recorded_by`, nullable `voided_by` (users); `amount` decimal(10,2); `paid_on` date; `method` enum (cash, bank_transfer, card); nullable `reference` (100); unique `form_token`; `status` enum (confirmed, voided); nullable `voided_at`, `void_reason`; index `(subscription_id, status)` |
 | `password_reset_tokens` | — | `0001_01_01_000000_create_users_table.php` | Primary key `email`; used by the Breeze password reset |
 | `sessions` | — | same | `user_id` indexed, no FK constraint |
 | `cache`, `cache_locks` | — | `0001_01_01_000001_create_cache_table.php` | Database cache store |
 | `jobs`, `job_batches`, `failed_jobs` | — | `0001_01_01_000002_create_jobs_table.php` | Database queue |
 
-Relationships: `Subscriber::subscriptions()`, `Subscription::subscriber()` / `plan()`. Foreign keys exist only on `subscriptions` and `subscription_usages`; `sessions.user_id` has none.
+Relationships: `Subscriber::subscriptions()`, `Subscription::subscriber()` / `plan()`. Foreign keys exist only on `subscriptions`, `subscription_usages` and `payments`; `sessions.user_id` has none.
 
 ```mermaid
 erDiagram
@@ -460,6 +490,8 @@ Output of `php artisan route:list`:
 | Subscriptions | PATCH | `subscriptions/{subscription}/cancel` | `subscriptions.cancel` | `SubscriptionController@cancel` |
 | Subscriptions (hours) | POST | `subscriptions/{subscription}/usages` | `subscriptions.usages.store` | `SubscriptionUsageController@store` |
 | Subscriptions (hours) | DELETE | `usages/{usage}` | `usages.destroy` | `SubscriptionUsageController@destroy` |
+| Payments | POST | `subscriptions/{subscription}/payments` | `subscriptions.payments.store` | `PaymentController@store` |
+| Payments | PATCH | `payments/{payment}/void` | `payments.void` | `PaymentController@void` |
 | Health check | GET, HEAD | `up` | — | `Illuminate\Foundation` health route |
 | File serving | GET, HEAD | `storage/{path}` | `storage.local` | `Illuminate\Filesystem\ServeFile` |
 | File upload | PUT | `storage/{path}` | `storage.local.upload` | `Illuminate\Filesystem\ReceiveFile` |
@@ -532,7 +564,7 @@ Web requests depend on the session store (the `sessions` table under the databas
 3. **Authorization:** Gates exist (Admin-only); no policies yet. Staff management lacks edit, reactivate and add/promote Admin.
 4. **Foreign keys:** only `subscriptions` has them; `sessions.user_id` has no FK constraint.
 5. **Unused infrastructure:** the queue tables exist with no Job classes, the cache tables exist with no cache usage, and the signed-URL storage routes are unused.
-6. **Tests:** User Accounts, Staff Management, Subscribers, Plans, Interface Language and Subscriptions are covered: 285 tests passing on 2026-12-09 (full suite). The health check has no test.
+6. **Tests:** User Accounts, Staff Management, Subscribers, Plans, Interface Language, Subscriptions and Payments are covered: 406 tests passing on 2026-12-09 (full suite). The health check has no test.
 7. **Test database differs from the target:** `phpunit.xml` uses in-memory SQLite while the app targets PostgreSQL, so Postgres-specific behaviour is not covered by tests.
 8. **Test command:** on the dev machine (Windows, XAMPP PHP), `php artisan test` ran past 2 minutes without finishing, while `vendor/bin/phpunit` passed. The feature test alone took about 19 s. `CLAUDE.md` now says to use `vendor/bin/phpunit`, but the `composer test` script still calls `php artisan test`.
 9. **Frontend build:** `npm install` and `npm run build` ran on 2026-12-08 (Tailwind 4.3.5). Visual QA of the Breeze pages after the Tailwind v4 class renames was not done.

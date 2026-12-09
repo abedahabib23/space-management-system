@@ -187,23 +187,29 @@ return [
     */
 
     'attributes' => [
+        'amount' => 'المبلغ',
         'current_password' => 'كلمة المرور الحالية',
         'duration_days' => 'المدة (بالأيام)',
         'email' => 'البريد الإلكتروني',
         'features' => 'المزايا',
+        'form_token' => 'رمز النموذج',
         'full_name' => 'الاسم الكامل',
         'hours' => 'الساعات',
         'included_hours' => 'الساعات المشمولة',
         'locale' => 'اللغة',
         'max_freeze_days' => 'أقصى أيام التجميد',
+        'method' => 'طريقة الدفع',
         'minutes' => 'الدقائق',
         'name' => 'الاسم',
         'notes' => 'الملاحظات',
+        'paid_on' => 'تاريخ الدفع',
         'password' => 'كلمة المرور',
         'password_confirmation' => 'تأكيد كلمة المرور',
+        'payment' => 'الدفعة',
         'phone' => 'رقم الهاتف',
         'plan_id' => 'الخطة',
         'price' => 'السعر',
+        'reference' => 'المرجع',
         'search' => 'البحث',
         'starts_on' => 'تاريخ البداية',
         'status' => 'الحالة',
@@ -211,6 +217,7 @@ return [
         'usage' => 'الساعات',
         'used_on' => 'التاريخ',
         'view' => 'العرض',
+        'void_reason' => 'سبب الإلغاء',
     ],
 
 ];
