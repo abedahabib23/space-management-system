@@ -190,7 +190,7 @@ public function store(StoreTaskRequest $request, Project $project): RedirectResp
 - **Pagination:** return a `LengthAwarePaginator`. The default page size is `public const PER_PAGE = 30`.
 - **Eager loading:** use `with()` / `load()` **only for relationships that exist and the view uses**.
 - **Ownership fields:** set `user_id` from `Auth::id()` and the parent foreign key from the bound parent model, never from request input.
-- **Transactions:** **Not implemented.** Wrap multi-write operations in `DB::transaction()`. Single writes don't need one. *(Recommended, not adopted.)*
+- **Transactions:** **Established (Phases 3–5).** Multi-write and check-then-write service methods run in `DB::transaction()` and lock the row they check with `lockForUpdate()`. Lock order is always subscriber, then subscription (`SubscriptionService::create()`, `RenewalService::renew()`, `PaymentService::void()`); payment, usage, freeze, unfreeze and cancel lock one subscription row. Status changes go through `SubscriptionService::transition()`, a conditional `UPDATE … WHERE status IN (…)`. `lockForUpdate()` is a no-op on SQLite, so the race guards are unverified until a PostgreSQL run. Single writes don't need a transaction.
 - **Other services:** inject them through the constructor only when one module truly needs another's business logic. No circular dependencies.
 
 ```php
@@ -312,7 +312,7 @@ public function rules(): array
 **Authentication — standard:**
 - Follow Breeze's implementation and use the `web` guard. Never build a parallel auth system or a custom login.
 
-**Authorization — today (Established):** a `role` column on `users` (enum `admin`/`employee`) backed by `App\Enums\UserRole`, plus `is_active`. Six Admin-only Gates in `AppServiceProvider::boot()` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `void-payment`, `view-payment-totals`). Real enforcement: `can:manage-staff` on the staff route group, a Gate re-check in the Staff Form Requests, and `@can('manage-staff')` for the menu link. `toggle-subscriber` is enforced the same way: `can:toggle-subscriber` on the activate / deactivate route group, a re-check in `ToggleSubscriberRequest::authorize()`, and `@can('toggle-subscriber')` around the buttons on `subscribers/show`. The other subscriber routes need only `auth` (both roles). `manage-plans` is enforced the same way: `can:manage-plans` on the plans write route group (create, store, edit, update, activate, deactivate), a re-check in `StorePlanRequest`/`UpdatePlanRequest`/`TogglePlanRequest::authorize()`, and `@can('manage-plans')` around the write controls on `plans/index` and `plans/show`; `plans.index` and `plans.show` need only `auth`. No Policies yet.
+**Authorization — today (Established):** a `role` column on `users` (enum `admin`/`employee`) backed by `App\Enums\UserRole`, plus `is_active`. Seven Admin-only Gates in `AppServiceProvider::boot()` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `delete-usage`, `void-payment`, `view-payment-totals`). `cancel-subscription`, `delete-usage` and `void-payment` follow the same pattern (`can:` route middleware + Form Request `authorize()` re-check + `@can` around the controls). `view-payment-totals` guards the dashboard's money section: `DashboardController` computes the totals only when the Gate passes (otherwise nothing reaches the view), `IndexDashboardRequest` validates `from`/`to` only for Admins, and the view checks again. Every other route (subscribers, subscriptions, payments, freezes, renewal, hours) needs only `auth` (SRS §2.4). Real enforcement: `can:manage-staff` on the staff route group, a Gate re-check in the Staff Form Requests, and `@can('manage-staff')` for the menu link. `toggle-subscriber` is enforced the same way: `can:toggle-subscriber` on the activate / deactivate route group, a re-check in `ToggleSubscriberRequest::authorize()`, and `@can('toggle-subscriber')` around the buttons on `subscribers/show`. The other subscriber routes need only `auth` (both roles). `manage-plans` is enforced the same way: `can:manage-plans` on the plans write route group (create, store, edit, update, activate, deactivate), a re-check in `StorePlanRequest`/`UpdatePlanRequest`/`TogglePlanRequest::authorize()`, and `@can('manage-plans')` around the write controls on `plans/index` and `plans/show`; `plans.index` and `plans.show` need only `auth`. No Policies yet.
 
 **Authorization — standard (Adopted):**
 - **Use native Laravel Gates and Policies only. No external permission packages.**
@@ -459,6 +459,14 @@ The **Subscriber** module (Phase 1) is the full CRUD-plus-search example (no del
 - service: [`app/Services/SubscriberService.php`](../app/Services/SubscriberService.php); model and factory: `App\Models\Subscriber`, `Database\Factories\SubscriberFactory`; migration `2026_12_08_000001_create_subscribers_table.php`;
 - views: `resources/views/subscribers/{index,create,edit,show}.blade.php` (GET search form refilled from the validated filters, paginator `links()`).
 
+The **Payments** module (Phase 4) is the example for money and check-then-write:
+- routes: `subscriptions.payments.store` (`auth`) and `payments.void` (`auth`, `can:void-payment`);
+- controller: [`app/Http/Controllers/PaymentController.php`](../app/Http/Controllers/PaymentController.php); Form Requests with a per-form error bag (`payment-{id}`, `void-{id}`);
+- service: [`app/Services/PaymentService.php`](../app/Services/PaymentService.php): `record()` runs in a transaction with the subscription row locked, a one-time `form_token` (unique index) against double submits, amounts as bcmath strings, and calls `SubscriptionService::markFullyPaid()`; `void()` is one conditional update under the subscriber lock;
+- model: `App\Models\Payment` (nothing mass-assignable, `money()` normalizes database sums).
+
+The **Dashboard** (Phase 6) is the example for a read-only aggregate page: [`DashboardController`](../app/Http/Controllers/DashboardController.php) → [`DashboardService`](../app/Services/DashboardService.php) (one grouped count by status, one grouped payment sum by method, one owed-total query) with Admin-only parts behind a Gate checked on the server.
+
 For parent-child modules, also see the coding-agent templates (`Task` under `Project`) in [`.claude/agents/coding-agent.md`](../.claude/agents/coding-agent.md).
 
 ---
@@ -477,7 +485,6 @@ For parent-child modules, also see the coding-agent templates (`Task` under `Pro
 9. **`AGENTS.md` still holds the Laravel Boost bootstrap instructions** (Boost isn't installed).
 
 **Recommended (not adopted):**
-- `DB::transaction()` for multi-write service methods.
 - A Postgres-backed CI test run.
 
 **Waiting for the owner's approval:**

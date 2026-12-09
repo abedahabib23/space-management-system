@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\FreezeStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionStatus;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscriber;
 use App\Models\Subscription;
@@ -37,11 +38,25 @@ class SubscriptionService
             ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'status'])
             ->with(['subscriber:id,full_name,phone', 'plan:id,name']);
 
-        if (($filters['view'] ?? null) === 'expired') {
+        $view = $filters['view'] ?? null;
+
+        // The plain status tabs (D-30): one status, ordered by the date that matters for it.
+        $statusTabs = [
+            'pending_payment' => [SubscriptionStatus::PendingPayment, 'starts_on'],
+            'active' => [SubscriptionStatus::Active, 'ends_on'],
+            'frozen' => [SubscriptionStatus::Frozen, 'ends_on'],
+        ];
+
+        if (isset($statusTabs[$view])) {
+            [$status, $orderColumn] = $statusTabs[$view];
+            $query->where('status', $status->value)
+                ->orderBy($orderColumn)
+                ->orderBy('id');
+        } elseif ($view === 'expired') {
             $query->where('status', SubscriptionStatus::Expired->value)
                 ->orderByDesc('ends_on')
                 ->orderByDesc('id');
-        } elseif (($filters['view'] ?? null) === 'balance') {
+        } elseif ($view === 'balance') {
             // Still owed (D-22): the price is above the confirmed payments. The sum is rounded
             // so a float sum on SQLite compares like the numeric sum on PostgreSQL.
             $query->where('status', '!=', SubscriptionStatus::Cancelled->value)
@@ -54,13 +69,17 @@ class SubscriptionService
                 ->orderBy('starts_on')
                 ->orderBy('id');
         } else {
-            $query->where('status', SubscriptionStatus::Active->value)
-                ->whereBetween('ends_on', [today(), today()->addDays(self::NEAR_EXPIRY_DAYS)])
+            $this->whereNearExpiry($query)
                 ->orderBy('ends_on')
                 ->orderBy('id');
         }
 
         return $query->paginate($perPage)->withQueryString();
+    }
+
+    public function countNearExpiry(): int
+    {
+        return $this->whereNearExpiry(Subscription::query())->count();
     }
 
     /**
@@ -182,6 +201,27 @@ class SubscriptionService
             ->withSum(['payments as paid_sum' => fn (Builder $query) => $query->where('status', PaymentStatus::Confirmed->value)], 'amount')
             ->get()
             ->reduce(fn (string $total, Subscription $subscription): string => bcadd($total, $subscription->remainingAmount(), 2), '0.00');
+    }
+
+    /**
+     * What is still owed over all subscriptions that aren't cancelled, in one query.
+     * Must stay in step with the 'balance' branch of paginate() (same status filter,
+     * confirmed payments only, the paid sum rounded to cents before comparing).
+     */
+    public function totalOwed(): string
+    {
+        $paid = Payment::query()->toBase()
+            ->where('status', PaymentStatus::Confirmed->value)
+            ->groupBy('subscription_id')
+            ->selectRaw('subscription_id, sum(amount) as paid_sum');
+
+        $owed = Subscription::query()->toBase()
+            ->leftJoinSub($paid, 'paid', 'paid.subscription_id', '=', 'subscriptions.id')
+            ->where('subscriptions.status', '!=', SubscriptionStatus::Cancelled->value)
+            ->selectRaw('sum(case when subscriptions.price_snapshot > round(coalesce(paid.paid_sum, 0), 2) then subscriptions.price_snapshot - round(coalesce(paid.paid_sum, 0), 2) else 0 end) as owed')
+            ->value('owed');
+
+        return Payment::money($owed);
     }
 
     /**
@@ -458,6 +498,15 @@ class SubscriptionService
         }
 
         $subscription->syncOriginalAttributes(['status', ...array_keys($attributes)]);
+    }
+
+    /**
+     * Active subscriptions ending today or within NEAR_EXPIRY_DAYS days (dates bound as Carbon).
+     */
+    private function whereNearExpiry(Builder $query): Builder
+    {
+        return $query->where('status', SubscriptionStatus::Active->value)
+            ->whereBetween('ends_on', [today(), today()->addDays(self::NEAR_EXPIRY_DAYS)]);
     }
 
     private function hasOpenSubscription(Subscriber $subscriber): bool

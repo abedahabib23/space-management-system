@@ -9,9 +9,9 @@
     </x-slot>
 
     <div class="mx-auto max-w-7xl space-y-6 px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-        <nav aria-label="{{ __('Subscriptions') }}" class="flex flex-wrap gap-6 border-b border-rule">
+        <nav aria-label="{{ __('Subscriptions') }}" class="flex flex-wrap gap-x-6 gap-y-2 border-b border-rule">
             @php($nearExpiryDays = \App\Services\SubscriptionService::NEAR_EXPIRY_DAYS)
-            @foreach (['near_expiry' => trans_choice('Ending within :count day|Ending within :count days', $nearExpiryDays, ['count' => $nearExpiryDays]), 'expired' => __('Expired'), 'balance' => __('Has remaining balance')] as $tab => $label)
+            @foreach (['near_expiry' => trans_choice('Ending within :count day|Ending within :count days', $nearExpiryDays, ['count' => $nearExpiryDays]), 'pending_payment' => __('Pending payment'), 'active' => __('Active'), 'frozen' => __('Frozen'), 'expired' => __('Expired'), 'balance' => __('Has remaining balance')] as $tab => $label)
                 <a href="{{ route('subscriptions.index', ['view' => $tab]) }}"
                    @if ($view === $tab) aria-current="page" @endif
                    @class([
@@ -26,7 +26,13 @@
             @if ($subscriptions->total() === 0)
                 <div class="px-6 py-12">
                     <p class="text-[15px] text-pine">
-                        @if ($view === 'expired')
+                        @if ($view === 'pending_payment')
+                            {{ __('No subscriptions are awaiting payment.') }}
+                        @elseif ($view === 'active')
+                            {{ __('No active subscriptions.') }}
+                        @elseif ($view === 'frozen')
+                            {{ __('No frozen subscriptions.') }}
+                        @elseif ($view === 'expired')
                             {{ __('No expired subscriptions.') }}
                         @elseif ($view === 'balance')
                             {{ __('No subscriptions have a remaining balance.') }}

@@ -108,6 +108,96 @@ class SubscriptionListTest extends TestCase
         $this->assertSame([$expired->id], $this->listedIds($this->index(['view' => 'expired'])));
     }
 
+    public function test_pending_payment_tab_lists_only_pending_subscriptions_by_start_date(): void
+    {
+        $later = Subscription::factory()->create(['starts_on' => today()->addDays(5), 'ends_on' => today()->addDays(34)]);
+        $sameDayFirst = Subscription::factory()->create(['starts_on' => today()->addDays(2), 'ends_on' => today()->addDays(31)]);
+        $sameDaySecond = Subscription::factory()->create(['starts_on' => today()->addDays(2), 'ends_on' => today()->addDays(31)]);
+        $today = Subscription::factory()->create();
+
+        foreach (['scheduled', 'active', 'frozen', 'expired', 'cancelled'] as $state) {
+            Subscription::factory()->{$state}()->create();
+        }
+
+        $this->index(['view' => 'pending_payment'])
+            ->assertViewHas('view', 'pending_payment')
+            ->assertViewHas('subscriptions', fn ($page): bool => collect($page->items())->pluck('id')->all()
+                === [$today->id, $sameDayFirst->id, $sameDaySecond->id, $later->id]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function endDateTabs(): array
+    {
+        return [
+            'active' => ['active'],
+            'frozen' => ['frozen'],
+        ];
+    }
+
+    #[DataProvider('endDateTabs')]
+    public function test_active_and_frozen_tabs_list_only_their_status_by_end_date(string $tab): void
+    {
+        $later = Subscription::factory()->{$tab}()->create(['ends_on' => today()->addDays(40)]);
+        $sameDayFirst = Subscription::factory()->{$tab}()->create(['ends_on' => today()->addDays(3)]);
+        $sameDaySecond = Subscription::factory()->{$tab}()->create(['ends_on' => today()->addDays(3)]);
+        $soonest = Subscription::factory()->{$tab}()->create(['ends_on' => today()]);
+
+        Subscription::factory()->create();
+        foreach (['scheduled', 'active', 'frozen', 'expired', 'cancelled'] as $state) {
+            if ($state !== $tab) {
+                Subscription::factory()->{$state}()->create();
+            }
+        }
+
+        $this->assertSame(
+            [$soonest->id, $sameDayFirst->id, $sameDaySecond->id, $later->id],
+            $this->listedIds($this->index(['view' => $tab]))
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function emptyStatusTabs(): array
+    {
+        return [
+            'pending payment' => ['pending_payment', 'No subscriptions are awaiting payment.'],
+            'active' => ['active', 'No active subscriptions.'],
+            'frozen' => ['frozen', 'No frozen subscriptions.'],
+        ];
+    }
+
+    #[DataProvider('emptyStatusTabs')]
+    public function test_empty_status_tab_shows_its_message(string $tab, string $message): void
+    {
+        Subscription::factory()->expired()->create();
+        Subscription::factory()->cancelled()->create();
+
+        $this->index(['view' => $tab])
+            ->assertSee($message)
+            ->assertSee('aria-current="page"', false);
+    }
+
+    public function test_status_tab_pagination_keeps_the_view(): void
+    {
+        $user = User::factory()->create();
+        Subscription::factory()
+            ->count(SubscriptionService::PER_PAGE + 1)
+            ->active()
+            ->recycle($user)
+            ->create(['ends_on' => today()->addDays(20)]);
+
+        /** @var LengthAwarePaginator $page */
+        $page = $this->index(['view' => 'active'])->viewData('subscriptions');
+
+        $this->assertSame(31, $page->total());
+        parse_str((string) parse_url($page->url(2), PHP_URL_QUERY), $query);
+        $this->assertSame(['view' => 'active', 'page' => '2'], $query);
+        $this->assertCount(1, $this->index(['view' => 'active', 'page' => 2])->viewData('subscriptions')->items());
+    }
+
     public function test_invalid_view_redirects_to_the_list(): void
     {
         $this->actingAs(User::factory()->employee()->create())

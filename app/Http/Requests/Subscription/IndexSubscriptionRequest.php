@@ -17,7 +17,7 @@ class IndexSubscriptionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'view' => ['nullable', Rule::in(['near_expiry', 'expired', 'balance'])],
+            'view' => ['nullable', Rule::in(['near_expiry', 'pending_payment', 'active', 'frozen', 'expired', 'balance'])],
         ];
     }
 }

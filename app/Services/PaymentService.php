@@ -121,22 +121,30 @@ class PaymentService
      */
     public function void(Payment $payment, string $reason, ?int $userId = null): int
     {
-        $updated = Payment::whereKey($payment->id)
-            ->where('status', PaymentStatus::Confirmed->value)
-            ->update([
-                'status' => PaymentStatus::Voided->value,
-                'voided_by' => $userId ?? Auth::id(),
-                'voided_at' => now(),
-                'void_reason' => $reason,
-            ]);
+        $subscriberId = (int) $payment->subscription()->value('subscriber_id');
 
-        if ($updated === 0) {
-            throw ValidationException::withMessages([
-                'payment' => __('This payment is already voided.'),
-            ])->errorBag('void-'.$payment->id);
-        }
+        // The subscriber row is locked (the order create() and renew() use), so a void can't
+        // slip in while they check that nothing is owed (BR-06).
+        DB::transaction(function () use ($payment, $reason, $userId, $subscriberId): void {
+            Subscriber::whereKey($subscriberId)->lockForUpdate()->first();
 
-        return (int) $payment->subscription()->value('subscriber_id');
+            $updated = Payment::whereKey($payment->id)
+                ->where('status', PaymentStatus::Confirmed->value)
+                ->update([
+                    'status' => PaymentStatus::Voided->value,
+                    'voided_by' => $userId ?? Auth::id(),
+                    'voided_at' => now(),
+                    'void_reason' => $reason,
+                ]);
+
+            if ($updated === 0) {
+                throw ValidationException::withMessages([
+                    'payment' => __('This payment is already voided.'),
+                ])->errorBag('void-'.$payment->id);
+            }
+        });
+
+        return $subscriberId;
     }
 
     /**

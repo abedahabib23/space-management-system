@@ -36,6 +36,7 @@
 | Plans | All staff list (filter by status) and view plans; Admin adds, edits, activates / deactivates | Implemented (no delete) | `app/Http/Controllers/PlanController.php`, `app/Services/PlanService.php`, `app/Models/Plan.php`, `resources/views/plans/*` |
 | Subscriptions | Staff add a subscription for a subscriber (plan + start date, price copied from the plan); lists of subscriptions ending within 7 days and expired; Admin cancels; a daily command activates and expires them; hours bundles: staff record time used, Admin deletes an entry | Implemented (no freeze or renewal yet) | `app/Http/Controllers/SubscriptionController.php`, `app/Services/SubscriptionService.php`, `app/Models/Subscription.php`, `app/Enums/SubscriptionStatus.php`, `app/Console/Commands/UpdateSubscriptionStatuses.php`, `resources/views/subscriptions/*` |
 | Payments | Staff record manual payments (full or partial) on the subscriber page; a fully paid pending subscription becomes active or scheduled; Admin voids a payment with a reason; "Has remaining balance" list | Implemented | `app/Http/Controllers/PaymentController.php`, `app/Services/PaymentService.php`, `app/Models/Payment.php`, `app/Enums/{PaymentMethod,PaymentStatus}.php`, `resources/views/subscribers/partials/payments.blade.php` |
+| Dashboard | Counts for all staff (subscribers; pending-payment, active, frozen, expired and near-expiry subscriptions), each linking to its list; Admin only: confirmed payments in a date range (total, count, by method) and the total still owed | Implemented | `app/Http/Controllers/DashboardController.php`, `app/Services/DashboardService.php`, `app/Http/Requests/Dashboard/IndexDashboardRequest.php`, `resources/views/dashboard.blade.php` |
 | Database-backed sessions, cache and queue | Tables and config so sessions, cache and queued jobs use the database | Implemented (infrastructure only) | `database/migrations/*`, `config/session.php`, `config/cache.php`, `config/queue.php` |
 | `inspire` console command | Artisan command that prints a quote | Implemented (stock) | `routes/console.php` |
 | Space management domain | Spaces, bookings, etc. | Not implemented (no code, routes, models or tables) | — |
@@ -143,7 +144,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 | POST | `confirm-password` | — | `Auth\ConfirmablePasswordController@store` | `web`, `auth` |
 | PUT | `password` | `password.update` | `Auth\PasswordController@update` | `web`, `auth` |
 | POST | `logout` | `logout` | `Auth\AuthenticatedSessionController@destroy` | `web`, `auth` |
-| GET, HEAD | `dashboard` | `dashboard` | Closure (`routes/web.php:13`) | `web`, `auth`, `verified` |
+| GET, HEAD | `dashboard` | `dashboard` | `DashboardController@index` (see C.13) | `web`, `auth`, `verified` |
 | GET, HEAD | `profile` | `profile.edit` | `ProfileController@edit` | `web`, `auth` |
 | PATCH | `profile` | `profile.update` | `ProfileController@update` | `web`, `auth` |
 
@@ -173,7 +174,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 - Every web request: `web` group → `EnsureUserIsActive` → if the user is inactive: logout, invalidate the session, regenerate the CSRF token, redirect to `login` with "Your account is inactive.". No extra queries (it uses the already-resolved user).
 - First Admin: `php artisan db:seed` → `AdminSeeder` → throws a `RuntimeException` for missing keys, an invalid email or a weak password; lowercases the email; does nothing (warning) if the email already exists.
 
-**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); Subscriptions (C.11, `cancel-subscription`, `delete-usage`), Payments (C.12, `void-payment`); `view-payment-totals` is reserved for the Phase 6 dashboard.
+**7. Dependencies** — Database, sessions (C.5). Password reset and verification emails use the mail config (`log` mailer in `.env.example`). The Gates are used by Staff Management (C.7, `manage-staff`), Subscribers (C.8, `toggle-subscriber`) and Plans (C.9, `manage-plans`); Subscriptions (C.11, `cancel-subscription`, `delete-usage`), Payments (C.12, `void-payment`) and the Dashboard (C.13, `view-payment-totals`, checked in the controller and the Form Request, no route middleware).
 
 **8. Tests**
 - `tests/Feature/Auth/AuthenticationTest.php` (incl. inactive login fails generically, admin logs in, guests redirected from `/dashboard`, `/profile`, `/staff`, `/staff/create`), `RegistrationTest.php` (`GET`/`POST /register` → 404), `EnsureUserIsActiveTest.php`, `GatesTest.php`, and the Breeze-generated `EmailVerificationTest.php`, `PasswordConfirmationTest.php`, `PasswordResetTest.php`, `PasswordUpdateTest.php`.
@@ -347,7 +348,7 @@ Guest: `GET /` → 302 `/login` → login page. Signed-in user: `GET /` → 302 
 
 ### C.11 Subscriptions
 
-**1. Description** — A subscription links a subscriber to a plan for a period. Any signed-in staff member adds one from the subscriber page: pick an **active** plan and a start date (today or later, `Asia/Jerusalem`). The server copies the plan's price, duration and freeze allowance (`*_snapshot` columns), computes `ends_on = starts_on + duration − 1`, and sets the status to `pending_payment`; there is no price or status field in the form. A subscriber can't get a new subscription while one is **current** (`pending_payment`, `scheduled`, `active` or `frozen`; D-06), or while the subscriber is inactive; the check runs again under a row lock (`lockForUpdate` on the subscriber, inside a transaction) so two simultaneous requests can't both pass on PostgreSQL. Staff see two lists: active subscriptions ending from today to today + 7 (D-15) and expired ones. Only the Admin cancels (`cancel-subscription`), from `pending_payment`, `scheduled`, `active` or `frozen`; cancelled is final. Statuses change only through `SubscriptionService` transitions (a conditional `UPDATE … WHERE status IN (…)`; anything else is refused). `markFullyPaid()` (pending → active, or scheduled when the start is in the future) is called by Payments (C.12) and for free plans.
+**1. Description** — A subscription links a subscriber to a plan for a period. Any signed-in staff member adds one from the subscriber page: pick an **active** plan and a start date (today or later, `Asia/Jerusalem`). The server copies the plan's price, duration and freeze allowance (`*_snapshot` columns), computes `ends_on = starts_on + duration − 1`, and sets the status to `pending_payment`; there is no price or status field in the form. A subscriber can't get a new subscription while one is **current** (`pending_payment`, `scheduled`, `active` or `frozen`; D-06), or while the subscriber is inactive; the check runs again under a row lock (`lockForUpdate` on the subscriber, inside a transaction) so two simultaneous requests can't both pass on PostgreSQL. Staff see six tabs on `subscriptions.index` (`?view=`): `near_expiry` (default; active subscriptions ending from today to today + 7, D-15), `pending_payment` (by `starts_on`, `id`), `active` and `frozen` (by `ends_on`, `id`; added with the Dashboard, D-30), `expired`, and `balance` (C.12). Only the Admin cancels (`cancel-subscription`), from `pending_payment`, `scheduled`, `active` or `frozen`; cancelled is final. Statuses change only through `SubscriptionService` transitions (a conditional `UPDATE … WHERE status IN (…)`; anything else is refused). `markFullyPaid()` (pending → active, or scheduled when the start is in the future) is called by Payments (C.12) and for free plans.
 
 **Hours bundles (D-20, added 2026-12-09)** — When the plan has `included_hours`, the subscription copies it as `included_minutes_snapshot` (hours × 60). On the subscriber page any staff member records the time used (date, hours, minutes; stored in minutes) on the current hours-bundle subscription. `SubscriptionUsageService::record()` locks the subscription row and refuses an entry unless the subscription is an hours bundle and Active, the subscriber is active, the date is between `starts_on` and today (and not after `ends_on`), and the time is more than 0 and no more than the minutes left. When the hours run out the subscription stays Active until its end date and the form is replaced by a note. Only the Admin (`delete-usage`) deletes an entry; its time goes back to the balance. The delete is a **soft delete**: the row keeps `deleted_at` and `deleted_by` as an audit trail (not shown in the interface) and no longer counts or lists. The subscriptions table shows "Hours left" (remaining / included, or "Unlimited").
 
@@ -374,8 +375,8 @@ Scheduled command: `subscriptions:update-statuses`, daily at 00:05 (`routes/cons
 **3. Related Files**
 - Enum: `app/Enums/SubscriptionStatus.php` (`label()`, `isCancellable()`, `isCurrent()`, `blocking()`).
 - Model: `app/Models/Subscription.php` (nothing mass-assignable; casts dates, `price_snapshot` `decimal:2`, status enum; `subscriber()`, `plan()`). `Subscriber::subscriptions()`, `Plan::scopeActive()`. Factory: `database/factories/SubscriptionFactory.php` (one state per status).
-- Service: `app/Services/SubscriptionService.php` — `paginate()` (30 per page), `create()`, `canCreateFor()`, `markFullyPaid()`, `cancel()`, `activateDue()`, `expireEnded()`, `updateStatuses()`. `PlanService::activeOptions()` feeds the plan select; `SubscriberService::find()` eager-loads the subscriber's subscriptions with their plan.
-- Requests: `app/Http/Requests/Subscription/StoreSubscriptionRequest.php` (`plan_id` exists and active, `starts_on` `Y-m-d` today or later), `IndexSubscriptionRequest.php` (`view` = `near_expiry` / `expired`), `CancelSubscriptionRequest.php` (re-checks `cancel-subscription`).
+- Service: `app/Services/SubscriptionService.php` — `paginate()` (30 per page, one branch per tab; the near-expiry filter is the private `whereNearExpiry()`), `countNearExpiry()` and `totalOwed()` (used by the Dashboard, C.13; `totalOwed()` must stay in step with the `balance` branch), `create()`, `canCreateFor()`, `markFullyPaid()`, `cancel()`, `activateDue()`, `expireEnded()`, `updateStatuses()`. `PlanService::activeOptions()` feeds the plan select; `SubscriberService::find()` eager-loads the subscriber's subscriptions with their plan.
+- Requests: `app/Http/Requests/Subscription/StoreSubscriptionRequest.php` (`plan_id` exists and active, `starts_on` `Y-m-d` today or later), `IndexSubscriptionRequest.php` (`view` = `near_expiry` / `pending_payment` / `active` / `frozen` / `expired` / `balance`; anything else redirects to `subscriptions.index`), `CancelSubscriptionRequest.php` (re-checks `cancel-subscription`).
 - Command: `app/Console/Commands/UpdateSubscriptionStatuses.php`.
 - Freeze and renewal: `app/Enums/FreezeStatus.php` (planned, running, ended, cancelled), `app/Models/SubscriptionFreeze.php` (`plannedDays()`, `subscription()`, `performer()`, `unfrozenBy()`), `Subscription::freezes()` / `freezeDaysUsed()` / `freezeDaysLeft()`, `app/Services/FreezeService.php` (`refusal()`, `options()`, `freeze()`, `unfreeze()`), `app/Services/RenewalService.php` (`refusal()`, `options()`, `renew()`), `SubscriptionService::startPeriod()` (shared by `create()` and renewal), `freeze()`, `endFreeze()`, `applyDueFreezes()`, `app/Http/Controllers/SubscriptionFreezeController.php`, `SubscriptionController@renew`, `app/Http/Requests/SubscriptionFreeze/StoreSubscriptionFreezeRequest.php` (error bag `freeze-{subscription id}`; unfreeze and renew use `unfreeze-{freeze id}` and `renew-{subscription id}`), view `resources/views/subscribers/partials/freezes.blade.php`. `SubscriberService::find()` eager-loads the freezes with who froze and unfroze. Factory: `SubscriptionFreezeFactory` (`running()`, `ended()`, `cancelled()`).
 - Hours bundles: `app/Models/SubscriptionUsage.php`, `app/Services/SubscriptionUsageService.php` (`currentBundle()`, `record()`, `delete()`), `app/Http/Controllers/SubscriptionUsageController.php`, `app/Http/Requests/SubscriptionUsage/{Store,Delete}SubscriptionUsageRequest.php`, `Subscription::isHourBundle()` / `remainingMinutes()` (uses the `usages_sum_minutes` aggregate loaded by `SubscriberService::find()`), views `resources/views/subscribers/partials/hours-usage.blade.php` and `resources/views/components/duration.blade.php` (minutes shown as "2 h 30 min"). Factory: `SubscriptionUsageFactory`; `hourBundle()` states on the Plan and Subscription factories.
@@ -417,12 +418,41 @@ The "Has remaining balance" list is `GET subscriptions?view=balance` (`subscript
 
 ---
 
+### C.13 Dashboard
+
+**1. Description** — The page every staff member lands on after login (SM-601, D-30, D-31). **All staff** see six counts, each a link to its list: subscribers (all, active and inactive) → `subscribers.index`; subscriptions ending within 7 days → `subscriptions.index?view=near_expiry`; pending payment, active, frozen and expired → the matching `subscriptions.index` tab. **Admins only** (`view-payment-totals`) also see a "Payments" section: a From/To date filter (default: the first day of the current month to today, `Asia/Jerusalem`), the total received (confirmed payments only, by `paid_on`, both days included; voided payments don't count), the number of payments, the split by method (cash, bank transfer, card; 0 when none), and the total still owed over every subscription that isn't cancelled, linking to `subscriptions.index?view=balance`. For an Employee the `from`/`to` parameters are ignored (no validation, no redirect, no 403) and the totals are neither computed nor rendered. For an Admin, an invalid range (one date only, a bad format, or To before From) redirects to `dashboard` with the errors under the fields. No charts and no JavaScript.
+
+**2. Routes**
+
+| Method | URI | Route Name | Controller | Middleware |
+|---|---|---|---|---|
+| GET, HEAD | `dashboard` | `dashboard` | `DashboardController@index` | `web`, `auth`, `verified` |
+
+**3. Related Files**
+- Controller: `app/Http/Controllers/DashboardController.php` (`index()`; asks the Gate before computing the totals).
+- Request: `app/Http/Requests/Dashboard/IndexDashboardRequest.php` (rules only for `view-payment-totals`: `from`/`to` nullable, `Y-m-d`, required together, `to` ≥ `from`; `$redirectRoute = 'dashboard'`).
+- Service: `app/Services/DashboardService.php` — `counts()`, `paymentTotals(?from, ?to)`; uses `SubscriptionService::countNearExpiry()` and `SubscriptionService::totalOwed()`. Amounts are decimal strings (`Payment::money()`, `bcadd`).
+- View: `resources/views/dashboard.blade.php`. Translations in `lang/ar.json`; `from`/`to` attribute names in `lang/ar/validation.php`.
+
+**4. Database** — Read only, no tables of its own. Queries per page load (Employee: the first three; Admin: all five):
+1. `select count(*) from subscribers`.
+2. `select status, count(*) as aggregate from subscriptions where status in ('pending_payment','active','frozen','expired') group by status`.
+3. Near expiry: `select count(*) from subscriptions where status = 'active' and ends_on between today and today + 7` (dates bound as Carbon).
+4. Payments: `select method, count(*) as payments_count, sum(amount) as total from payments where status = 'confirmed' and paid_on >= :from and paid_on <= :to group by method` (`paid_on` is always midnight, so both days are included). `from`/`to` are bounded to 2000-01-01…2099-12-31.
+5. Total owed: `subscriptions` left-joined to `(select subscription_id, sum(amount) as paid_sum from payments where status = 'confirmed' group by subscription_id)`, where `subscriptions.status != 'cancelled'`, summing `price_snapshot − round(coalesce(paid_sum, 0), 2)` when positive, else 0 (no `greatest()`, so it runs on SQLite and PostgreSQL).
+
+**5. Dependencies** — Subscribers (C.8), Subscriptions (C.11, the tabs and the two service methods), Payments (C.12), User Accounts (C.4, the `view-payment-totals` Gate), Interface Language (C.10).
+
+**6. Tests** — `tests/Feature/Dashboard/DashboardTest.php` (counts, near-expiry boundaries, Admin totals and range, validation, Employee sees no money, Arabic, query count), `tests/Feature/Acceptance/AcceptanceCriteriaTest.php` (AC-14 journey; AC-15 over every Gate-protected route), the tab tests in `tests/Feature/Subscription/SubscriptionListTest.php`.
+
+---
+
 ## D. Shared Components
 
 | Component | Implementation |
 |---|---|
 | Authentication | Laravel Breeze (Blade) on the `web` session guard, Eloquent `users` provider. No registration. See C.4. |
-| Authorization | Seven Admin-only Gates in `app/Providers/AppServiceProvider.php:24-30` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `delete-usage`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8), `manage-plans` (C.9), `cancel-subscription` and `delete-usage` (C.11), `void-payment` (C.12). No policies. |
+| Authorization | Seven Admin-only Gates in `app/Providers/AppServiceProvider.php:24-30` (`manage-staff`, `manage-plans`, `toggle-subscriber`, `cancel-subscription`, `delete-usage`, `void-payment`, `view-payment-totals`). Enforced with `can:` middleware and Form Request `authorize()`; in use today: `manage-staff` (C.7), `toggle-subscriber` (C.8), `manage-plans` (C.9), `cancel-subscription` and `delete-usage` (C.11), `void-payment` (C.12), `view-payment-totals` (C.13, checked in `DashboardController` and `IndexDashboardRequest`, no route middleware). No policies. |
 | Middleware | `App\Http\Middleware\SetLocale` then `App\Http\Middleware\EnsureUserIsActive`, appended to the `web` group in `bootstrap/app.php`: sets the interface language (C.10), and logs out inactive users on every web request. Otherwise framework defaults. |
 | Exception handling | `bootstrap/app.php` renders exceptions as JSON when the path matches `api/*` or the request expects JSON. No `api/*` routes exist yet. |
 | Service providers | `app/Providers/AppServiceProvider.php` (Gates in `boot`), registered in `bootstrap/providers.php`. |
@@ -475,7 +505,7 @@ Output of `php artisan route:list`:
 |---|---|---|---|---|
 | Root redirect | GET, HEAD | `/` | — | `Route::redirect` → `/login` (`routes/web.php:12`) |
 | Interface language | POST | `locale` | `locale.update` | `LocaleController` |
-| User accounts | GET, HEAD | `dashboard` | `dashboard` | Closure (`routes/web.php:13`) |
+| Dashboard | GET, HEAD | `dashboard` | `dashboard` | `DashboardController@index` |
 | User accounts | GET, HEAD / PATCH | `profile` | `profile.edit` / `profile.update` | `ProfileController` |
 | User accounts | various | `login`, `logout`, `forgot-password`, `reset-password`, `verify-email`, `email/verification-notification`, `confirm-password`, `password` | see C.4 | `Auth\*` controllers (`routes/auth.php`) |
 | Staff management | GET, HEAD | `staff` | `staff.index` | `StaffController@index` |
@@ -576,7 +606,7 @@ Web requests depend on the session store (the `sessions` table under the databas
 3. **Authorization:** Gates exist (Admin-only); no policies yet. Staff management lacks edit, reactivate and add/promote Admin.
 4. **Foreign keys:** only `subscriptions` has them; `sessions.user_id` has no FK constraint.
 5. **Unused infrastructure:** the queue tables exist with no Job classes, the cache tables exist with no cache usage, and the signed-URL storage routes are unused.
-6. **Tests:** User Accounts, Staff Management, Subscribers, Plans, Interface Language, Subscriptions and Payments are covered: 406 tests passing on 2026-12-09 (full suite). The health check has no test.
+6. **Tests:** User Accounts, Staff Management, Subscribers, Plans, Interface Language, Subscriptions and Payments are covered: 540 tests passing on 2026-12-09 (full suite), including one acceptance test per AC-1…AC-15 (`tests/Feature/Acceptance/AcceptanceCriteriaTest.php`). The health check has no test.
 7. **Test database differs from the target:** `phpunit.xml` uses in-memory SQLite while the app targets PostgreSQL, so Postgres-specific behaviour is not covered by tests.
 8. **Test command:** on the dev machine (Windows, XAMPP PHP), `php artisan test` ran past 2 minutes without finishing, while `vendor/bin/phpunit` passed. The feature test alone took about 19 s. `CLAUDE.md` now says to use `vendor/bin/phpunit`, but the `composer test` script still calls `php artisan test`.
 9. **Frontend build:** `npm install` and `npm run build` ran on 2026-12-08 (Tailwind 4.3.5). Visual QA of the Breeze pages after the Tailwind v4 class renames was not done.
