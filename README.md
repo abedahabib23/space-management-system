@@ -1,58 +1,120 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
-
 <p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+  <img src="public/favicon.svg" width="88" alt="Bayyara logo">
 </p>
 
-## About Laravel
+<h1 align="center">Bayyara · بيّارة</h1>
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+<p align="center">A staff-only membership and subscription system for a coworking space in Gaza.<br>
+Arabic (right-to-left) by default, with English.</p>
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## What it does
 
-## Learning Laravel
+Staff manage the space's members, plans, subscriptions and payments. Members do not sign in.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+| Area | What staff can do |
+|---|---|
+| **Dashboard** | Counts of subscribers and of subscriptions awaiting payment, active, frozen, expired and ending within 7 days, each linking to its list. Admins also see payments for a chosen date range (total, count, split by method) and the total still owed. |
+| **Subscribers** | Search and filter, add and edit (in a modal window), activate/deactivate. Each subscriber has one page with contact details, subscriptions, freezes and payments. Admins can delete and restore. |
+| **Plans** | Plans counted in **days** (1–3650, with optional freeze days) or in **hours** (1–12 hours, same day). Admins add, edit, activate/deactivate, delete and restore. Subscriptions keep a copy of the plan's terms. |
+| **Subscriptions** | Add a day-based subscription (start date) or an hourly one (date and start time). Statuses: awaiting payment, scheduled, active, frozen, expired, cancelled. Statuses update automatically every 5 minutes. |
+| **Freeze and renewal** | Freeze an active day-based subscription within the plan's limit; the end date moves by the days actually frozen. Renew in the last 7 days or after expiry, once nothing is owed. |
+| **Payments** | Manual payments only (cash, bank transfer, card), full or partial, or one **collect payment** that pays the oldest debts first. A fully paid subscription activates itself. Admins void a payment with a reason. Payments are never edited or deleted. |
+| **Staff** | Admins add employees, deactivate and reactivate them, delete and restore them. Everyone can set a profile photo. |
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Nothing is erased for good: records are soft-deleted and the Admin can restore them.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+### Roles
 
-## Agentic Development
+- **Admin:** everything, including plans, staff, cancelling subscriptions, voiding payments, deleting and restoring, and the money totals on the dashboard.
+- **Employee:** day-to-day work: subscribers, subscriptions, freezes, renewals and payments.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Tech stack
+
+- **Back end:** Laravel 13, PHP 8.3+ (with the `bcmath` extension), PostgreSQL.
+- **Front end:** Blade, Livewire 4 (modal forms), Alpine.js (bundled with Livewire), Tailwind CSS v4, Vite.
+- **UI:** SweetAlert2 for confirm dialogs and toasts; Lucide icons inline.
+- **Tests:** PHPUnit 12 on in-memory SQLite.
+
+## Getting started
+
+### Requirements
+
+- PHP 8.3 or newer, with the `bcmath`, `pdo_pgsql` and `gd` extensions
+- Composer
+- Node.js 22 and npm
+- PostgreSQL
+
+### Install
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+In `.env`, set:
 
-## Contributing
+- the database (`DB_CONNECTION=pgsql`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`);
+- `APP_URL`: the address the app runs on; photo links depend on it;
+- the first Admin account: `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 8 characters).
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Then:
 
-## Code of Conduct
+```bash
+php artisan migrate
+php artisan db:seed        # creates the Admin; outside production also adds demo data
+php artisan storage:link   # serves profile photos from public/storage
+npm run build
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### Run locally
 
-## Security Vulnerabilities
+```bash
+composer run dev
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Or run `php artisan serve` and `npm run dev` separately. Then sign in with the Admin account from `.env`.
 
-## License
+### Scheduled tasks
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Subscription statuses (activation, expiry, freezes) are updated by `subscriptions:update-statuses` every 5 minutes. On a server, add this cron entry:
+
+```cron
+* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
+```
+
+## Tests
+
+```bash
+vendor/bin/phpunit
+```
+
+Use `vendor/bin/phpunit`, not `php artisan test`. The suite covers every acceptance criterion in the SRS and runs on in-memory SQLite.
+
+Format PHP with:
+
+```bash
+vendor/bin/pint
+```
+
+## Documentation
+
+| File | Contents |
+|---|---|
+| [`docs/plan/SRS.md`](docs/plan/SRS.md) | Requirements and all owner decisions (D-01 to D-42) |
+| [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md), [`docs/plan/TICKETS.md`](docs/plan/TICKETS.md) | Phases and tickets |
+| [`docs/FEATURE.md`](docs/FEATURE.md) | Feature map: routes, files, tables, rules |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layers and coding standards |
+| [`docs/ui/design-system.md`](docs/ui/design-system.md) | UI components, colors and patterns |
+| [`docs/GOTCHAS.md`](docs/GOTCHAS.md) | Non-obvious problems and their fixes |
+| `docs/<feature>/` | A report for each task: what changed, how it works, how to debug it |
+
+## Before going live
+
+- [ ] Run the test suite and concurrency checks against PostgreSQL (row locks aren't exercised on SQLite).
+- [ ] Set up the scheduler cron, `storage:link` and `bcmath` on the server.
+- [ ] Set `APP_ENV=production`, `APP_DEBUG=false` and the real `APP_URL`.
+- [ ] Load test toward 200 requests per second on a staging server.
