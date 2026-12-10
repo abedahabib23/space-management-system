@@ -56,7 +56,9 @@ class DashboardService
         $from = $from !== null ? Carbon::createFromFormat('!Y-m-d', $from) : today()->startOfMonth();
         $to = $to !== null ? Carbon::createFromFormat('!Y-m-d', $to) : today();
 
-        $rows = Payment::query()->toBase()
+        // withTrashed: a deleted subscriber's payments were still received (BR-05), so the totals
+        // for a past period never change because someone was deleted later.
+        $rows = Payment::withTrashed()->toBase()
             ->where('status', PaymentStatus::Confirmed->value)
             ->where('paid_on', '>=', $from)
             // paid_on is always midnight, so <= keeps the last day in (bound as Carbon, see SubscriptionService).

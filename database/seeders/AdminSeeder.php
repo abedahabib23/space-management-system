@@ -40,7 +40,7 @@ class AdminSeeder extends Seeder
 
         $email = Str::lower($admin['email']);
 
-        if (User::where('email', $email)->exists()) {
+        if (User::withTrashed()->where('email', $email)->exists()) {
             $this->command?->warn('AdminSeeder: a user with the configured admin email already exists; no changes made.');
 
             return;

@@ -33,10 +33,10 @@ This file records errors whose cause was **not obvious**: a cause far from where
 
 ### GOTCHA-004 — `withSum()` gives NULL, not 0, when there are no related rows
 
-- **Date / feature:** 2026-12-09, hours bundles (`Subscription::remainingMinutes()` on the subscriber page).
-- **Symptom:** the subscriber page ran an extra `select sum("minutes") …` for each hours-bundle subscription with no usage entries (8 → 18 queries in the N+1 test).
-- **Cause:** `withSum('usages', 'minutes')` loads `usages_sum_minutes` as NULL when there are no rows, so a fallback like `$this->usages_sum_minutes ?? $this->usages()->sum('minutes')` runs the query every time.
-- **Fix:** check whether the aggregate was loaded with `array_key_exists('usages_sum_minutes', $this->getAttributes())` and cast NULL to 0. Guarded by `SubscriberHoursPageTest` and `SubscriptionRemainingMinutesTest`.
+- **Date / feature:** 2026-12-09, first hit in the hours bundles (since removed); the same pattern is used for payments (`Subscription::paidAmount()` with the `paid_sum` aggregate).
+- **Symptom:** the subscriber page ran an extra `select sum(…)` for each subscription with no related rows (8 → 18 queries in the N+1 test).
+- **Cause:** `withSum('payments as paid_sum', 'amount')` loads `paid_sum` as NULL when there are no rows, so a fallback like `$this->paid_sum ?? $this->payments()->sum('amount')` runs the query every time.
+- **Fix:** check whether the aggregate was loaded with `array_key_exists('paid_sum', $this->getAttributes())` and treat NULL as 0. Guarded by `tests/Unit/Subscription/SubscriptionPaymentBalanceTest.php` and the N+1 test in `tests/Feature/Payment/PaymentPagesTest.php`.
 
 ### GOTCHA-005 — Blade: the text `@php` in a comment, or an inline `@php(...)` before a block, breaks the view
 
@@ -44,3 +44,29 @@ This file records errors whose cause was **not obvious**: a cause far from where
 - **Symptom:** `subscribers.show` returned 500 with `Undefined variable $orphanErrors`, then with `ParseError: syntax error, unexpected identifier …` in the compiled view.
 - **Cause:** Blade extracts raw `@php … @endphp` blocks **before** it strips `{{-- --}}` comments. An inline `@php($x = …)` placed before a block, or the literal text `@php` inside a comment, is taken as the start of a block and swallows code up to the next `@endphp`.
 - **Fix:** in a view that has a `@php … @endphp` block, don't put an inline `@php(...)` before it (move the line into the block), and never write the text `@php` in a Blade comment. Reproduce with `Blade::compileString()` in tinker.
+
+### GOTCHA-006 — Clock changes (Asia/Jerusalem) and hourly subscriptions
+
+- **Date / feature:** 2026-12-09, hourly plans (`SubscriptionService::hourlyStart()`).
+- **Symptom:** a start of 02:30 on the spring clock-change day was saved as 03:30 without warning; on the autumn day a period from 00:30 for 2 hours ends at an ambiguous 01:30, which the status command can treat as an hour early.
+- **Cause:** `Carbon::createFromFormat()` moves a wall-clock time that doesn't exist an hour on, and `addHours()` adds elapsed time; `starts_at`/`ends_at` are stored as plain local timestamps.
+- **Fix:** a start time that doesn't round-trip (`$startsAt->format('H:i') !== $startTime`) is refused with a message. The autumn case (starts between 00:00 and 02:59 on one night a year) is accepted as a known limitation.
+
+### GOTCHA-007 — SQLite: `foreignId()->constrained()` on an existing table drops enum CHECKs and fails on expression indexes
+
+- **Category:** Database
+- **Severity:** Medium
+- **Flag:** `NON_OBVIOUS_ROOT_CAUSE`
+- **Date / feature:** 2026-12-09, delete and restore (`database/migrations/2026_12_09_000009_add_soft_deletes_to_core_tables.php`), Plans / User accounts / Subscribers.
+- **Symptom:** with `Schema::table('plans', fn ($t) => $t->foreignId('deleted_by')->nullable()->constrained('users'))`, every test failed with `near ")": syntax error … create unique index "plans_name_lower_unique" on "plans" ()`. After dropping and re-creating that index around the change, `PlansTableTest::test_unknown_duration_unit_is_rejected_by_the_database` failed: an unknown `duration_unit` was accepted.
+- **Root Cause:** SQLite can't add a foreign key with `ALTER TABLE`, so Laravel rebuilds the table (new table, copy, rename) from the column list it reads back. The rebuild re-creates indexes by column name, so an expression index (`lower(name)`) comes back with no columns, and it writes plain `varchar` columns, so the `check (… in (…))` constraints of enum columns (`plans.duration_unit`, `users.role`) are silently lost. PostgreSQL is not affected (it adds the constraint in place).
+- **Solution:** add the column with plain SQL, which SQLite accepts without a rebuild for a nullable column, and which gives PostgreSQL the same type and constraint name as `foreignId()`: `ALTER TABLE {table} ADD COLUMN deleted_by bigint CONSTRAINT {table}_deleted_by_foreign REFERENCES users (id) ON DELETE RESTRICT`. `down()` still uses `dropConstrainedForeignId()` (a rebuild on SQLite), with the expression index dropped first and re-created after; on SQLite a rollback therefore loses the enum CHECKs of those tables (tests never roll back; PostgreSQL keeps them).
+- **Prevention:** on a table with enum columns or an expression index, don't add a foreign key with the schema builder on SQLite; check `select sql from sqlite_master where name = '<table>'` after migrating (an in-memory run in tinker with `--database=sqlite`). The DB tests that insert an invalid enum value catch the lost CHECK.
+- **Related Files:** `database/migrations/2026_12_09_000009_add_soft_deletes_to_core_tables.php`, `database/migrations/2026_12_08_000003_add_case_insensitive_unique_name_to_plans_table.php`, `tests/Feature/Database/PlansTableTest.php`.
+
+### GOTCHA-008 — A resource's DELETE URL is the same as its show URL
+
+- **Date / feature:** 2026-12-10, soft delete tests (subscribers, plans, staff).
+- **Symptom:** `assertDontSee(route('subscribers.destroy', $subscriber))` failed although the page had no Delete button.
+- **Cause:** `subscribers.destroy` and `subscribers.show` are both `/subscribers/{id}`; the page links to itself (breadcrumbs, forms), so the URL is always in the HTML.
+- **Fix:** assert on the form instead, e.g. `action="…/subscribers/1"` together with `name="_method" value="DELETE"`, or on the button text.

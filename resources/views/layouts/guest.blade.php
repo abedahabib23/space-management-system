@@ -5,19 +5,22 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ isset($heading) ? strip_tags($heading).' · ' : '' }}{{ config('app.name', 'Laravel') }}</title>
+        <title>{{ isset($heading) ? strip_tags($heading).' · ' : '' }}{{ __(config('app.name', 'Laravel')) }}</title>
+
+        <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 
         <!-- Fonts -->
         @fonts
 
         <!-- Scripts -->
+        @livewireStyles
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-paper font-sans text-pine antialiased">
         <div class="min-h-screen lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             {{-- Floor plan panel (decorative, wide screens only) --}}
             <aside class="relative hidden overflow-hidden bg-pine lg:flex lg:flex-col lg:justify-between lg:p-12" aria-hidden="true">
-                <p class="text-lg font-semibold tracking-tight text-white">{{ config('app.name', 'Laravel') }}</p>
+                <p class="inline-flex items-center gap-3 text-lg font-semibold tracking-tight text-white"><x-application-logo class="h-9 w-9 text-sage" />{{ __(config('app.name', 'Laravel')) }}</p>
 
                 @php
                     $deskCols = [50, 82, 140, 172, 230, 262];
@@ -71,11 +74,16 @@
             {{-- Form column --}}
             <main class="relative flex min-h-screen flex-col px-6 py-10 sm:px-12 lg:min-h-0 lg:justify-center lg:px-20">
                 <div class="flex items-center justify-between gap-4 lg:absolute lg:end-20 lg:top-10">
-                    <p class="text-lg font-semibold tracking-tight lg:hidden">{{ config('app.name', 'Laravel') }}</p>
-                    <x-locale-switch class="text-pine underline decoration-rule underline-offset-4 hover:decoration-pine focus-visible:ring-pine" />
+                    <p class="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight lg:hidden"><x-application-logo class="h-8 w-8 text-pine-soft" />{{ __(config('app.name', 'Laravel')) }}</p>
+                    <div class="ms-auto inline-flex items-center gap-1.5 rounded-full border border-rule/80 bg-white px-3 py-1.5 text-pine/70">
+                        <x-icon name="languages" class="h-4 w-4" />
+                        <x-locale-switch class="text-pine hover:text-pine-soft focus-visible:ring-pine" />
+                    </div>
                 </div>
 
                 <div class="mt-16 w-full max-w-sm lg:mt-0">
+                    <span aria-hidden="true" class="mb-6 block h-1 w-10 rounded-full bg-citrus"></span>
+
                     @isset($heading)
                         <h1 class="text-3xl font-semibold tracking-tight text-pine sm:text-4xl">{{ $heading }}</h1>
                     @endisset
@@ -90,5 +98,6 @@
                 </div>
             </main>
         </div>
+        @livewireScriptConfig
     </body>
 </html>

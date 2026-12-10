@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Subscriber;
 
 use App\Models\Subscriber;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -29,9 +30,22 @@ class StoreSubscriberRequest extends FormRequest
     {
         return [
             'full_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:16', 'regex:/^\+?[0-9]{7,15}$/', Rule::unique('subscribers', 'phone')],
-            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('subscribers', 'email')],
+            'phone' => ['required', 'string', 'max:16', 'regex:/^\+?[0-9]{7,15}$/', Rule::unique('subscribers', 'phone')->withoutTrashed(), $this->notTakenByDeleted(__('A deleted subscriber already has this phone. Restore them instead.'))],
+            'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('subscribers', 'email')->withoutTrashed(), $this->notTakenByDeleted(__('A deleted subscriber already has this email. Restore them instead.'))],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /**
+     * The unique rule skips deleted subscribers; this one names them, so staff restore the
+     * record instead of hitting the database unique index.
+     */
+    private function notTakenByDeleted(string $message): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($message): void {
+            if (is_string($value) && Subscriber::onlyTrashed()->where($attribute, $value)->exists()) {
+                $fail($message);
+            }
+        };
     }
 }

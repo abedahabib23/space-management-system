@@ -8,15 +8,17 @@ use Database\Factories\PaymentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A manual payment on one subscription. Never edited or deleted (BR-05):
- * a wrong payment is voided, keeping who voided it, when and why.
+ * a wrong payment is voided, keeping who voided it, when and why. It is soft deleted
+ * only together with its subscriber (and restored with them).
  */
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     /**
      * Nothing is mass-assignable: PaymentService sets every column itself.
@@ -55,11 +57,11 @@ class Payment extends Model
 
     public function recorder(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'recorded_by');
+        return $this->belongsTo(User::class, 'recorded_by')->withTrashed();
     }
 
     public function voider(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'voided_by');
+        return $this->belongsTo(User::class, 'voided_by')->withTrashed();
     }
 }

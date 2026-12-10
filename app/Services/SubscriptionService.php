@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\FreezeStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\PlanDurationUnit;
 use App\Enums\SubscriptionStatus;
 use App\Models\Payment;
 use App\Models\Plan;
@@ -35,7 +36,7 @@ class SubscriptionService
     public function paginate(array $filters, int $perPage = self::PER_PAGE): LengthAwarePaginator
     {
         $query = Subscription::query()
-            ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'status'])
+            ->select(['id', 'subscriber_id', 'plan_id', 'starts_on', 'ends_on', 'price_snapshot', 'status', 'duration_unit_snapshot', 'duration_hours_snapshot', 'starts_at', 'ends_at'])
             ->with(['subscriber:id,full_name,phone', 'plan:id,name']);
 
         $view = $filters['view'] ?? null;
@@ -84,7 +85,8 @@ class SubscriptionService
 
     /**
      * Creates a subscription awaiting payment. The subscriber row is locked so two
-     * simultaneous requests can't both pass the one-open-subscription check (D-06).
+     * simultaneous requests can't both pass the one-open-subscription check (D-06)
+     * or the no-overlap check of hourly subscriptions (D-35).
      *
      * @param  array<string, mixed>  $data
      */
@@ -115,7 +117,11 @@ class SubscriptionService
                 ]);
             }
 
-            if ($this->hasOpenSubscription($subscriber)) {
+            $startsAt = null;
+
+            if ($plan->isHourly()) {
+                $startsAt = $this->hourlyStart($subscriber, $plan, $startsOn, $data['start_time'] ?? null);
+            } elseif ($this->hasOpenSubscription($subscriber)) {
                 throw ValidationException::withMessages([
                     'subscription' => __('This subscriber already has a current subscription (awaiting payment, scheduled, active or frozen).'),
                 ]);
@@ -130,16 +136,67 @@ class SubscriptionService
                 ]);
             }
 
-            return $this->startPeriod($subscriber, $plan, $startsOn, null, $userId);
+            return $this->startPeriod($subscriber, $plan, $startsOn, null, $userId, $startsAt);
         });
+    }
+
+    /**
+     * The start of a new hourly subscription (D-34, D-35): its period must not be over
+     * already, must end by midnight of its day, and must not overlap another hourly
+     * subscription of the subscriber that isn't cancelled. The caller holds the subscriber lock.
+     */
+    private function hourlyStart(Subscriber $subscriber, Plan $plan, Carbon $startsOn, ?string $startTime): Carbon
+    {
+        if ($startTime === null || $startTime === '') {
+            throw ValidationException::withMessages([
+                'start_time' => __('Choose a start time for an hourly plan.'),
+            ]);
+        }
+
+        $startsAt = Carbon::createFromFormat('!Y-m-d H:i', $startsOn->format('Y-m-d').' '.$startTime, config('app.timezone'));
+
+        // On the spring clock change a time like 02:30 doesn't exist and PHP moves it an hour on (GOTCHA-006).
+        if ($startsAt->format('H:i') !== $startTime) {
+            throw ValidationException::withMessages([
+                'start_time' => __("That start time doesn't exist on this day because of the clock change. Choose another time."),
+            ]);
+        }
+        $endsAt = $startsAt->copy()->addHours($plan->duration_hours);
+
+        if ($endsAt->lte(now())) {
+            throw ValidationException::withMessages([
+                'start_time' => __('This period would already be over. Choose a later start time.'),
+            ]);
+        }
+
+        if ($endsAt->gt($startsOn->copy()->addDay())) {
+            throw ValidationException::withMessages([
+                'start_time' => __('An hourly subscription must end by midnight of its start day.'),
+            ]);
+        }
+
+        $overlaps = $subscriber->subscriptions()
+            ->where('duration_unit_snapshot', PlanDurationUnit::Hours->value)
+            ->where('status', '!=', SubscriptionStatus::Cancelled->value)
+            ->where('starts_at', '<', $endsAt)
+            ->where('ends_at', '>', $startsAt)
+            ->exists();
+
+        if ($overlaps) {
+            throw ValidationException::withMessages([
+                'start_time' => __('This subscriber already has an hourly subscription at this time.'),
+            ]);
+        }
+
+        return $startsAt;
     }
 
     /**
      * Saves a new period awaiting payment, with the plan's current terms copied as snapshots.
      * Used by create() and by RenewalService (with the period it renews); the callers run
-     * their checks and hold the row locks.
+     * their checks and hold the row locks. $startsAt is the start of an hourly period.
      */
-    public function startPeriod(Subscriber $subscriber, Plan $plan, Carbon $startsOn, ?Subscription $previous = null, ?int $userId = null): Subscription
+    public function startPeriod(Subscriber $subscriber, Plan $plan, Carbon $startsOn, ?Subscription $previous = null, ?int $userId = null, ?Carbon $startsAt = null): Subscription
     {
         $subscription = new Subscription;
         $subscription->subscriber_id = $subscriber->id;
@@ -150,7 +207,14 @@ class SubscriptionService
         $subscription->price_snapshot = $plan->price;
         $subscription->duration_days_snapshot = $plan->duration_days;
         $subscription->max_freeze_days_snapshot = $plan->max_freeze_days;
-        $subscription->included_minutes_snapshot = $plan->isHourBundle() ? $plan->included_hours * 60 : null;
+        $subscription->duration_unit_snapshot = $plan->duration_unit ?? PlanDurationUnit::Days;
+
+        if ($plan->isHourly()) {
+            $subscription->duration_hours_snapshot = $plan->duration_hours;
+            $subscription->starts_at = $startsAt;
+            $subscription->ends_at = $startsAt->copy()->addHours($plan->duration_hours);
+        }
+
         $subscription->status = SubscriptionStatus::PendingPayment;
         $subscription->created_by = $userId ?? Auth::id();
         $subscription->save();
@@ -166,8 +230,9 @@ class SubscriptionService
 
     /**
      * Why staff can't start a new subscription for this subscriber now, or null when they can:
-     * inactive subscriber, a current subscription (D-06), or money still owed (BR-06).
-     * create() repeats the checks under a row lock. $owed may be passed when already known.
+     * inactive subscriber, a current day-based subscription (D-06) when no hourly plan is
+     * offered (D-35), or money still owed (BR-06). create() repeats the checks under a row lock.
+     * $owed may be passed when already known.
      */
     public function createRefusal(Subscriber $subscriber, ?string $owed = null): ?string
     {
@@ -175,7 +240,7 @@ class SubscriptionService
             return __('This subscriber is inactive.');
         }
 
-        if ($this->hasOpenSubscription($subscriber)) {
+        if ($this->hasOpenSubscription($subscriber) && ! Plan::query()->active()->where('duration_unit', PlanDurationUnit::Hours->value)->exists()) {
             return __('This subscriber already has a current subscription (awaiting payment, scheduled, active or frozen).');
         }
 
@@ -187,6 +252,15 @@ class SubscriptionService
     public function canCreateFor(Subscriber $subscriber): bool
     {
         return $this->createRefusal($subscriber) === null;
+    }
+
+    /**
+     * Whether a current day-based subscription stops a new day-based one (D-06), so only
+     * hourly plans can be added now (D-35).
+     */
+    public function blocksDayPlans(Subscriber $subscriber): bool
+    {
+        return $this->hasOpenSubscription($subscriber);
     }
 
     /**
@@ -235,9 +309,28 @@ class SubscriptionService
     /**
      * A renewal fully paid after its planned start starts on the payment day instead, and its
      * end moves by the same days, so no paid day is lost (owner, 2026-12-09).
+     * An hourly subscription keeps its hours (D-34): it is scheduled, active, or already
+     * expired when paid after its end time (the payment stays recorded).
      */
     public function markFullyPaid(Subscription $subscription): void
     {
+        if ($subscription->isHourly()) {
+            $now = now();
+
+            $this->transition(
+                $subscription,
+                [SubscriptionStatus::PendingPayment],
+                match (true) {
+                    $subscription->ends_at->lte($now) => SubscriptionStatus::Expired,
+                    $subscription->starts_at->lte($now) => SubscriptionStatus::Active,
+                    default => SubscriptionStatus::Scheduled,
+                },
+                __('Only a subscription awaiting payment can be marked as paid.')
+            );
+
+            return;
+        }
+
         $today = today();
         $attributes = [];
 
@@ -439,19 +532,37 @@ class SubscriptionService
         return ['started' => $started, 'ended' => $ended];
     }
 
+    /**
+     * Day-based periods start on their start day, hourly ones at their start time.
+     */
     public function activateDue(): int
     {
         return Subscription::query()
             ->where('status', SubscriptionStatus::Scheduled->value)
-            ->where('starts_on', '<=', today())
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $query
+                    ->where('duration_unit_snapshot', PlanDurationUnit::Days->value)
+                    ->where('starts_on', '<=', today()))
+                ->orWhere(fn (Builder $query) => $query
+                    ->where('duration_unit_snapshot', PlanDurationUnit::Hours->value)
+                    ->where('starts_at', '<=', now())))
             ->update(['status' => SubscriptionStatus::Active->value]);
     }
 
+    /**
+     * Day-based periods expire the day after their end date, hourly ones at their end time.
+     */
     public function expireEnded(): int
     {
         return Subscription::query()
             ->where('status', SubscriptionStatus::Active->value)
-            ->where('ends_on', '<', today())
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $query
+                    ->where('duration_unit_snapshot', PlanDurationUnit::Days->value)
+                    ->where('ends_on', '<', today()))
+                ->orWhere(fn (Builder $query) => $query
+                    ->where('duration_unit_snapshot', PlanDurationUnit::Hours->value)
+                    ->where('ends_at', '<=', now())))
             ->update(['status' => SubscriptionStatus::Expired->value]);
     }
 
@@ -501,18 +612,24 @@ class SubscriptionService
     }
 
     /**
-     * Active subscriptions ending today or within NEAR_EXPIRY_DAYS days (dates bound as Carbon).
+     * Active day-based subscriptions ending today or within NEAR_EXPIRY_DAYS days (dates bound
+     * as Carbon). Hourly ones are left out (D-15 is about day-based periods).
      */
     private function whereNearExpiry(Builder $query): Builder
     {
         return $query->where('status', SubscriptionStatus::Active->value)
+            ->where('duration_unit_snapshot', PlanDurationUnit::Days->value)
             ->whereBetween('ends_on', [today(), today()->addDays(self::NEAR_EXPIRY_DAYS)]);
     }
 
+    /**
+     * A current day-based subscription (D-06). Hourly ones don't count (D-35).
+     */
     private function hasOpenSubscription(Subscriber $subscriber): bool
     {
         return $subscriber->subscriptions()
             ->whereIn('status', $this->values(SubscriptionStatus::blocking()))
+            ->where('duration_unit_snapshot', PlanDurationUnit::Days->value)
             ->exists();
     }
 

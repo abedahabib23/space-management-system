@@ -8,10 +8,16 @@
         <!-- Password -->
         <div>
             <label for="password" class="ui-label">{{ __('Password') }}</label>
-            <input id="password" class="ui-input" type="password" name="password" required autofocus autocomplete="current-password">
-            <x-input-error :messages="$errors->get('password')" class="mt-2 text-red-700!" />
+            <div class="relative">
+                <x-icon name="lock" class="pointer-events-none absolute start-3 top-1/2 mt-[3px] h-[18px] w-[18px] -translate-y-1/2 text-pine/40" />
+                <input id="password" class="ui-input ps-10" type="password" name="password" required autofocus autocomplete="current-password">
+            </div>
+            <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
 
-        <button type="submit" class="ui-button w-full">{{ __('Confirm') }}</button>
+        <button type="submit" class="ui-button w-full">
+            <x-icon name="check" class="h-[18px] w-[18px]" />
+            {{ __('Confirm') }}
+        </button>
     </form>
 </x-guest-layout>

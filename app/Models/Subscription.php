@@ -4,18 +4,19 @@ namespace App\Models;
 
 use App\Enums\FreezeStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\PlanDurationUnit;
 use App\Enums\SubscriptionStatus;
 use Database\Factories\SubscriptionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Subscription extends Model
 {
     /** @use HasFactory<SubscriptionFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     /**
      * Nothing is mass-assignable: SubscriptionService sets every column itself
@@ -31,47 +32,32 @@ class Subscription extends Model
             'price_snapshot' => 'decimal:2',
             'duration_days_snapshot' => 'integer',
             'max_freeze_days_snapshot' => 'integer',
-            'included_minutes_snapshot' => 'integer',
+            'duration_unit_snapshot' => PlanDurationUnit::class,
+            'duration_hours_snapshot' => 'integer',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
             'status' => SubscriptionStatus::class,
         ];
     }
 
-    /**
-     * Whether this subscription is an hours bundle (minutes copied from the plan).
-     */
-    public function isHourBundle(): bool
+    public function isHourly(): bool
     {
-        return $this->included_minutes_snapshot !== null;
+        return $this->duration_unit_snapshot === PlanDurationUnit::Hours;
     }
 
     /**
-     * Minutes left. Uses the usages_sum_minutes aggregate when it was loaded
-     * (withSum gives NULL when there are no rows), otherwise sums in one query.
+     * The hours of an hourly subscription, as "10:00–12:00" ("22:00–24:00" when it ends at
+     * midnight); null for a day-based one.
      */
-    public function remainingMinutes(): ?int
+    public function timeRange(): ?string
     {
-        if (! $this->isHourBundle()) {
+        if (! $this->isHourly() || $this->starts_at === null || $this->ends_at === null) {
             return null;
         }
 
-        $used = array_key_exists('usages_sum_minutes', $this->getAttributes())
-            ? (int) $this->usages_sum_minutes
-            : (int) $this->usages()->sum('minutes');
+        $end = $this->ends_at->isSameDay($this->starts_at) ? $this->ends_at->format('H:i') : '24:00';
 
-        return max(0, $this->included_minutes_snapshot - $used);
-    }
-
-    /**
-     * Whether staff can record time now: an active hours bundle with time left,
-     * for an active subscriber (D-20).
-     * SubscriptionUsageService::record() checks the same under a row lock.
-     */
-    public function canRecordUsage(): bool
-    {
-        return $this->isHourBundle()
-            && $this->status === SubscriptionStatus::Active
-            && $this->subscriber->is_active
-            && $this->remainingMinutes() > 0;
+        return $this->starts_at->format('H:i').'–'.$end;
     }
 
     /**
@@ -129,27 +115,17 @@ class Subscription extends Model
         return max(0, $this->max_freeze_days_snapshot - $this->freezeDaysUsed());
     }
 
-    /**
-     * The latest date time can be recorded for: today, or the end date if earlier.
-     */
-    public function lastUsageDate(): Carbon
-    {
-        return today()->min($this->ends_on);
-    }
-
     public function subscriber(): BelongsTo
     {
         return $this->belongsTo(Subscriber::class);
     }
 
+    /**
+     * A deleted plan still names the subscriptions made on it.
+     */
     public function plan(): BelongsTo
     {
-        return $this->belongsTo(Plan::class);
-    }
-
-    public function usages(): HasMany
-    {
-        return $this->hasMany(SubscriptionUsage::class);
+        return $this->belongsTo(Plan::class)->withTrashed();
     }
 
     public function payments(): HasMany

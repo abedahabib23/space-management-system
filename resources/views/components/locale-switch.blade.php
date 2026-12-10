@@ -12,7 +12,7 @@
     @csrf
     <input type="hidden" name="locale" value="{{ $other }}">
 
-    <button type="submit" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" {{ $attributes->merge(['class' => 'rounded-sm text-sm font-medium focus:outline-none focus-visible:ring-2']) }}>
+    <button type="submit" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" {{ $attributes->merge(['class' => 'rounded-sm text-sm font-medium focus:outline-hidden focus-visible:ring-2']) }}>
         {{ $names[$other] }}
     </button>
 </form>

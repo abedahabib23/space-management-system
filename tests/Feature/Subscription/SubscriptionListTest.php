@@ -98,6 +98,25 @@ class SubscriptionListTest extends TestCase
         $this->assertSame([$endsToday->id, $endsInSeven->id], $this->listedIds($this->index(['view' => 'near_expiry'])));
     }
 
+    public function test_hourly_subscriptions_show_their_hours_and_are_never_near_expiry(): void
+    {
+        // Today 10:00–12:00 and 22:00–24:00 (D-34).
+        $morning = Subscription::factory()->hourly()->active()->create();
+        $evening = Subscription::factory()->hourly()->active()->create([
+            'starts_at' => today()->setTime(22, 0),
+            'ends_at' => today()->addDay(),
+        ]);
+        $day = $this->activeEndingIn(3);
+
+        $this->assertSame([$day->id], $this->listedIds($this->index(['view' => 'near_expiry'])));
+
+        $active = $this->index(['view' => 'active']);
+        $this->assertEqualsCanonicalizing([$morning->id, $evening->id, $day->id], $this->listedIds($active));
+        $active->assertSee('<span dir="ltr">2026-12-09 10:00–12:00</span>', false)
+            ->assertSee('<span dir="ltr">2026-12-09 22:00–24:00</span>', false)
+            ->assertSee('<span dir="ltr">'.$day->starts_on->format('Y-m-d').'</span>', false);
+    }
+
     public function test_expired_tab_lists_only_expired_subscriptions(): void
     {
         $expired = Subscription::factory()->expired()->create();
@@ -264,13 +283,14 @@ class SubscriptionListTest extends TestCase
         $user = User::factory()->admin()->create();
         $subscriber = Subscriber::factory()->create();
         Subscription::factory()->count(3)->for($subscriber)->expired()->create();
+        // Created before the first count: a current subscription adds one fixed query (D-35 hourly-plan check).
+        Subscription::factory()->for($subscriber)->active()->create();
 
         $show = fn () => $this->actingAs($user)->get(route('subscribers.show', $subscriber))->assertOk();
 
         $few = $this->countQueries($show);
 
         Subscription::factory()->count(6)->for($subscriber)->cancelled()->create();
-        Subscription::factory()->for($subscriber)->active()->create();
 
         $many = $this->countQueries($show);
 

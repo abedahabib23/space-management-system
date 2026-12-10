@@ -25,7 +25,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-plans', fn (User $user): bool => $user->isAdmin());
         Gate::define('toggle-subscriber', fn (User $user): bool => $user->isAdmin());
         Gate::define('cancel-subscription', fn (User $user): bool => $user->isAdmin());
-        Gate::define('delete-usage', fn (User $user): bool => $user->isAdmin());
         Gate::define('void-payment', fn (User $user): bool => $user->isAdmin());
         Gate::define('view-payment-totals', fn (User $user): bool => $user->isAdmin());
     }

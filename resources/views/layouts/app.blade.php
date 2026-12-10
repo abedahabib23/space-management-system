@@ -5,12 +5,20 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Laravel') }}</title>
+        <title>{{ __(config('app.name', 'Laravel')) }}</title>
+
+        <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 
         <!-- Fonts -->
         @fonts
 
+        {{-- Labels the dialogs and toasts in resources/js/ui.js use, in the page's language. --}}
+        <script>
+            window.BayyaraUi = { text: @json(['confirm' => __('Confirm'), 'cancel' => __('Go back')]) };
+        </script>
+
         <!-- Scripts -->
+        @livewireStyles
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-paper font-sans text-pine antialiased">
@@ -26,17 +34,17 @@
 
             <!-- Page Content -->
             <main>
+                {{-- Flash messages become toasts (resources/js/ui.js). The text stays in the page, hidden. --}}
                 @if (session('success'))
-                    <div class="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
-                        <div role="status" class="flex items-center gap-3 rounded-md border border-rule bg-white px-4 py-3 text-sm font-medium text-pine">
-                            <span class="ui-desk ui-desk-on" aria-hidden="true"></span>
-                            {{ __(session('success')) }}
-                        </div>
-                    </div>
+                    <div data-toast="success" role="status" hidden>{{ __(session('success')) }}</div>
+                @endif
+                @if ($errors->any())
+                    <div data-toast="error" hidden>{{ __('Some details need your attention.') }}</div>
                 @endif
 
                 {{ $slot }}
             </main>
         </div>
+        @livewireScriptConfig
     </body>
 </html>

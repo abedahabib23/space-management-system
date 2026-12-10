@@ -44,7 +44,9 @@ class PlanController extends Controller
 
     public function edit(Plan $plan): View
     {
-        return view('plans.edit', compact('plan'));
+        $unitLocked = $plan->hasSubscriptions();
+
+        return view('plans.edit', compact('plan', 'unitLocked'));
     }
 
     public function update(UpdatePlanRequest $request, Plan $plan): RedirectResponse
@@ -72,5 +74,25 @@ class PlanController extends Controller
         return redirect()
             ->route('plans.show', $plan)
             ->with('success', 'Plan Deactivated Successfully');
+    }
+
+    public function destroy(TogglePlanRequest $request, Plan $plan): RedirectResponse
+    {
+        $this->planService->delete($plan, $request->user()->id);
+
+        return redirect()
+            ->route('plans.index')
+            ->with('success', 'Plan Deleted Successfully');
+    }
+
+    public function restore(TogglePlanRequest $request, Plan $plan): RedirectResponse
+    {
+        abort_unless($plan->trashed(), 404);
+
+        $this->planService->restore($plan);
+
+        return redirect()
+            ->route('plans.show', $plan)
+            ->with('success', 'Plan Restored Successfully');
     }
 }

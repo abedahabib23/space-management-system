@@ -61,7 +61,6 @@
   - `cancel()` closes open freezes;
   - `updateStatuses()` runs activate, then freezes, then expire.
 - `app/Services/SubscriberService.php`: `find()` loads the freezes, who froze and unfroze them, and the plan's `is_active`.
-- `app/Services/SubscriptionUsageService.php`: `currentBundle()` prefers the running bundle over a pending renewal.
 - `app/Models/Subscription.php`: `freezes()`, `freezeDaysUsed()`, `freezeDaysLeft()`.
 - `app/Http/Controllers/SubscriptionController.php`: `renew()`; `create()` shows the refusal reason; `cancel()` passes the user.
 - `app/Http/Controllers/SubscriberController.php`: freeze and renewal options, plus `addRefusal`.
@@ -123,7 +122,6 @@ sequenceDiagram
 |---|---|---|
 | C.11 Subscriptions | Freeze, renewal, daily command order; cancelling closes freezes; adding is refused while money is owed (D-27) | Medium: shared service changed. Covered by the new tests and the existing ones |
 | C.12 Payments | `markFullyPaid()` shifts a late renewal (D-29) | Low: covered, including the regression for plain subscriptions |
-| Hours bundles | `currentBundle()` with a pending renewal; no usage while frozen | Low: tested |
 | C.8 Subscribers | New page section and the reason shown in place of "Add subscription" | Low: N+1 test, browser check |
 | C.10 Interface language | Around 50 new Arabic strings | Low |
 

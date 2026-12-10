@@ -68,7 +68,6 @@
 
 - `app/Providers/AppServiceProvider.php`: the `void-payment` Gate (Admin), defined in Phase 0. `view-payment-totals` stays unused until Phase 6.
 - `app/Enums/SubscriptionStatus.php`, `SubscriptionService::markFullyPaid()`: the pending → active or scheduled transition.
-- `docs/subscriptions/2026-12-09-feature-hours-bundle.md`: the hours panel on the same page, which still works alongside payments.
 
 ## 4. Calls and call workflow
 
@@ -107,7 +106,6 @@ sequenceDiagram
 | C.12 Payments | New | Covered by the new tests |
 | C.11 Subscriptions | Activation through payment; free plans active on create (D-23); balance tab | Medium: `create()` changed. Covered by `CreateSubscriptionTest` |
 | C.8 Subscribers | The show page gets new columns and a new section | Low: N+1 test, browser check |
-| Hours bundles | Same page | Low: hours tests pass |
 | C.10 Interface language | New Arabic strings | Low |
 
 ## 6. Implementation guide

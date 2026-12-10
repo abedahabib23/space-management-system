@@ -7,6 +7,7 @@ use Database\Factories\SubscriptionFreezeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A freeze of a subscription (D-03, D-04). Both end dates count; `days` holds the
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SubscriptionFreeze extends Model
 {
     /** @use HasFactory<SubscriptionFreezeFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     /**
      * Nothing is mass-assignable: FreezeService and SubscriptionService set every column.
@@ -48,11 +49,11 @@ class SubscriptionFreeze extends Model
 
     public function performer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'performed_by');
+        return $this->belongsTo(User::class, 'performed_by')->withTrashed();
     }
 
     public function unfrozenBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'unfrozen_by');
+        return $this->belongsTo(User::class, 'unfrozen_by')->withTrashed();
     }
 }

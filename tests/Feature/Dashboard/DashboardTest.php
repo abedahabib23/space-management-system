@@ -136,6 +136,34 @@ class DashboardTest extends TestCase
         $this->assertCard($response, route('subscriptions.index', ['view' => 'expired']), 'Expired', 1);
     }
 
+    public function test_hourly_subscriptions_count_by_status_but_never_as_ending_soon(): void
+    {
+        $subscriber = Subscriber::factory()->create();
+        $hourly = fn (string $state, int $from) => Subscription::factory()->for($subscriber)->hourly()->{$state}()->create([
+            'starts_on' => today(),
+            'ends_on' => today(),
+            'starts_at' => today()->setTime($from, 0),
+            'ends_at' => today()->setTime($from + 2, 0),
+        ]);
+
+        // All end today, which would put a day-based active one in the 7-day window.
+        $hourly('active', 9);
+        $hourly('active', 10);
+        $hourly('expired', 6);
+        $hourly('scheduled', 14);
+        Subscription::factory()->for($subscriber)->hourly()->create(['starts_at' => today()->setTime(16, 0), 'ends_at' => today()->setTime(18, 0)]);
+
+        $this->dashboard($this->employee())
+            ->assertViewHas('counts', [
+                'subscribers' => 1,
+                'pending_payment' => 1,
+                'active' => 2,
+                'frozen' => 0,
+                'expired' => 1,
+                'near_expiry' => 0,
+            ]);
+    }
+
     public function test_empty_dashboard_shows_zero_counts(): void
     {
         $response = $this->dashboard($this->employee())
@@ -287,6 +315,33 @@ class DashboardTest extends TestCase
             ->assertSee('5 payments')
             ->assertSee('Bank transfer')
             ->assertDontSee($this->money('500.00'));
+    }
+
+    /**
+     * D-42: payments were received even if their subscriber is deleted later.
+     */
+    public function test_totals_for_a_past_range_do_not_change_when_a_subscriber_is_deleted(): void
+    {
+        $admin = $this->admin();
+        $range = ['from' => '2026-11-01', 'to' => '2026-11-30'];
+        $subscriber = Subscriber::factory()->create();
+        $subscription = Subscription::factory()->for($subscriber)->expired()->create(['price_snapshot' => '60.00', 'created_at' => Carbon::create(2026, 11, 1)]);
+        Payment::factory()->for($subscription)->create(['amount' => '25.50', 'paid_on' => Carbon::create(2026, 11, 3), 'method' => PaymentMethod::Cash]);
+        Payment::factory()->for($subscription)->create(['amount' => '34.50', 'paid_on' => Carbon::create(2026, 11, 20), 'method' => PaymentMethod::Card]);
+        Payment::factory()->for($subscription)->voided()->create(['amount' => '99.00', 'paid_on' => Carbon::create(2026, 11, 21), 'method' => PaymentMethod::Card]);
+        $this->paidOn('2026-11-15', '10.00');
+
+        $before = $this->dashboard($admin, $range)->viewData('totals');
+        $this->assertSame('70.00', $before['total']);
+        $this->assertSame(3, $before['count']);
+
+        $this->actingAs($admin)->delete(route('subscribers.destroy', $subscriber))->assertSessionHasNoErrors();
+        $this->assertSoftDeleted($subscriber);
+
+        $after = $this->dashboard($admin, $range)->viewData('totals');
+        $this->assertSame($before['total'], $after['total']);
+        $this->assertSame($before['count'], $after['count']);
+        $this->assertSame($before['methods'], $after['methods']);
     }
 
     public function test_total_owed_matches_the_balance_tab(): void

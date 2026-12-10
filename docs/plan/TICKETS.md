@@ -35,8 +35,6 @@
 | SM-303 ✓ | Subscriptions on the subscriber page + near-expiry/expired lists | 3 | S | SM-302, SM-103 | D-15 |
 | SM-304 ✓ | Daily status command | 3 | S | SM-301 | — |
 | SM-305 ✓ | Cancel subscription (Admin) | 3 | S | SM-301 | — |
-| SM-306 ✓ | Hours bundle plans (`included_hours`, snapshot) | 3 | S | SM-202, SM-302 | D-20 ✓ |
-| SM-307 ✓ | Record and delete hours used | 3 | M | SM-306 | D-20 ✓ |
 | SM-401 ✓ | Payments table, model, method enum | 4 | S | SM-301 | D-01 ✓ |
 | SM-402 ✓ | Balance calculation (paid / remaining) | 4 | S | SM-401 | D-02 ✓ |
 | SM-403 ✓ | Record payment + activate when fully paid | 4 | M | SM-402 | D-02 ✓ |
@@ -128,13 +126,6 @@ A scheduled Artisan command: `active` past its end → `expired`; `scheduled` re
 Cancel from `pending_payment`, `scheduled`, `active` or `frozen`.
 *Done when:* an Employee gets 403; cancelled is final.
 
-**SM-306 — Hours bundle plans** (added 2026-12-09, D-20)
-Optional `included_hours` on plans (empty = unlimited day plan), copied to the subscription as `included_minutes_snapshot`.
-*Done when:* plan validation tested; the snapshot doesn't change when the plan does.
-
-**SM-307 — Record and delete hours used** (added 2026-12-09, D-20)
-Staff record date + hours + minutes on an active hours-bundle subscription, within its dates and the remaining balance; when used up it stays active. Admin deletes an entry and the time returns.
-*Done when:* refusals tested; Employee 403 on delete; no N+1 on the subscriber page.
 
 ## Phase 4 — Payments (manual)
 

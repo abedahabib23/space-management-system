@@ -99,13 +99,14 @@ class AdminSeederTest extends TestCase
         $this->seed(AdminSeeder::class);
     }
 
-    public function test_database_seeder_only_creates_the_admin(): void
+    public function test_database_seeder_creates_the_admin_and_no_breeze_test_user(): void
     {
         $this->configureAdmin();
 
         $this->seed();
 
-        $this->assertSame(1, User::count());
+        // Outside production the demo staff come too (DemoSeederTest); there is still one Admin.
+        $this->assertSame(1, User::where('role', UserRole::Admin->value)->count());
         $this->assertDatabaseMissing('users', ['email' => 'test@example.com']);
         $this->assertDatabaseHas('users', ['email' => 'admin@example.com', 'role' => UserRole::Admin->value]);
     }

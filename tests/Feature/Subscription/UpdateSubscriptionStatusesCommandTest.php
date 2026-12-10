@@ -81,7 +81,70 @@ class UpdateSubscriptionStatusesCommandTest extends TestCase
         $this->assertSame(SubscriptionStatus::Expired, $subscription->fresh()->status);
     }
 
-    public function test_command_is_scheduled_daily_at_five_past_midnight(): void
+    /**
+     * An hourly subscription on 2026-12-09 from $from to $to (D-34).
+     */
+    private function hourly(string $state, string $from, string $to): Subscription
+    {
+        return Subscription::factory()->hourly()->{$state}()->create([
+            'starts_on' => '2026-12-09',
+            'ends_on' => '2026-12-09',
+            'starts_at' => Carbon::parse('2026-12-09 '.$from),
+            'ends_at' => Carbon::parse('2026-12-09 '.$to),
+        ]);
+    }
+
+    public function test_hourly_subscriptions_start_and_end_at_their_times_and_day_rules_are_unchanged(): void
+    {
+        $this->travelTo(Carbon::create(2026, 12, 9, 12, 0, 0));
+
+        $startsNow = $this->hourly('scheduled', '12:00', '14:00');
+        $startsLaterToday = $this->hourly('scheduled', '12:05', '14:05');
+        $endsNow = $this->hourly('active', '10:00', '12:00');
+        $endsLaterToday = $this->hourly('active', '11:00', '12:05');
+        $dayEndsToday = Subscription::factory()->active()->create(['starts_on' => today()->subDays(29), 'ends_on' => today()]);
+        $dayStartsToday = Subscription::factory()->scheduled()->create(['starts_on' => today(), 'ends_on' => today()->addDays(29)]);
+
+        $this->artisan('subscriptions:update-statuses')
+            ->expectsOutput('Activated 2, expired 1.')
+            ->assertSuccessful();
+
+        $this->assertSame(SubscriptionStatus::Active, $startsNow->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Scheduled, $startsLaterToday->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Expired, $endsNow->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Active, $endsLaterToday->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Active, $dayEndsToday->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Active, $dayStartsToday->fresh()->status);
+
+        // A second run five minutes later moves only the hourly ones whose time has come.
+        $this->travelTo(Carbon::create(2026, 12, 9, 12, 5, 0));
+
+        $this->artisan('subscriptions:update-statuses')
+            ->expectsOutput('Activated 1, expired 1.')
+            ->assertSuccessful();
+        $this->artisan('subscriptions:update-statuses')
+            ->expectsOutput('Activated 0, expired 0.')
+            ->assertSuccessful();
+
+        $this->assertSame(SubscriptionStatus::Active, $startsLaterToday->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Expired, $endsLaterToday->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Active, $startsNow->fresh()->status);
+        $this->assertSame(SubscriptionStatus::Active, $dayEndsToday->fresh()->status);
+    }
+
+    public function test_scheduled_hourly_subscription_whose_period_has_passed_expires_in_one_run(): void
+    {
+        $this->travelTo(Carbon::create(2026, 12, 9, 12, 0, 0));
+        $subscription = $this->hourly('scheduled', '09:00', '11:00');
+
+        $this->artisan('subscriptions:update-statuses')
+            ->expectsOutput('Activated 1, expired 1.')
+            ->assertSuccessful();
+
+        $this->assertSame(SubscriptionStatus::Expired, $subscription->fresh()->status);
+    }
+
+    public function test_command_is_scheduled_every_five_minutes(): void
     {
         $this->app->make(Kernel::class)->bootstrap();
 
@@ -89,7 +152,7 @@ class UpdateSubscriptionStatusesCommandTest extends TestCase
             ->filter(fn (Event $event): bool => str_contains((string) $event->command, 'subscriptions:update-statuses'));
 
         $this->assertCount(1, $events);
-        $this->assertSame('5 0 * * *', $events->first()->expression);
+        $this->assertSame('*/5 * * * *', $events->first()->expression);
         $this->assertTrue($events->first()->withoutOverlapping);
     }
 }

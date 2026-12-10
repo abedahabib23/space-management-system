@@ -30,6 +30,10 @@ class FreezeService
      */
     public function refusal(Subscription $subscription, Subscriber $loaded): ?string
     {
+        if ($subscription->isHourly()) {
+            return __("Hourly subscriptions can't be frozen or renewed. For more time, add a new hourly subscription.");
+        }
+
         if ($subscription->status !== SubscriptionStatus::Active) {
             return __('Only an active subscription can be frozen.');
         }
@@ -64,7 +68,7 @@ class FreezeService
     public function options(Subscriber $loaded): array
     {
         return $loaded->subscriptions
-            ->filter(fn (Subscription $subscription): bool => $subscription->status === SubscriptionStatus::Active)
+            ->filter(fn (Subscription $subscription): bool => $subscription->status === SubscriptionStatus::Active && ! $subscription->isHourly())
             ->mapWithKeys(fn (Subscription $subscription): array => [$subscription->id => $this->refusal($subscription, $loaded)])
             ->all();
     }

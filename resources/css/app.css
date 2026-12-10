@@ -5,6 +5,7 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../views';
+@source '../js';
 
 @theme {
     --font-sans: 'Instrument Sans', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
@@ -17,6 +18,24 @@
     --color-tape: #e9b93a;
     --color-paper: #f4f6f2;
     --color-rule: #c6cfca;
+
+    /* Bayyara: the orange of the logo, used sparingly as the accent. */
+    --color-citrus: #e7862b;
+    --color-citrus-deep: #b85d12;
+    --color-citrus-soft: #fdeedd;
+
+    /* Status tones (badges, dashboard cards, success notes). */
+    --color-leaf: #24603d;
+    --color-leaf-soft: #e3f1e8;
+    --color-leaf-bright: #2f7d4f;
+    --color-sky: #34507d;
+    --color-sky-soft: #e6edf7;
+    --color-ice: #1f6378;
+    --color-ice-soft: #dff0f5;
+    --color-stone: #52605b;
+    --color-stone-soft: #eceeed;
+    --color-rose: #8f2a2a;
+    --color-rose-soft: #f8e4e4;
 }
 
 @layer components {
@@ -29,11 +48,11 @@
     }
 
     .ui-button {
-        @apply inline-flex h-11 items-center justify-center rounded-md bg-pine px-5 text-[15px] font-semibold text-white transition-colors hover:bg-pine-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+        @apply inline-flex h-11 items-center justify-center rounded-md bg-pine px-5 text-[15px] font-semibold text-white transition-colors hover:bg-pine-soft focus:outline-hidden focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
     }
 
     .ui-link {
-        @apply rounded-sm text-sm font-medium text-pine underline decoration-rule underline-offset-4 hover:decoration-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-pine;
+        @apply rounded-sm text-sm font-medium text-pine underline decoration-rule underline-offset-4 hover:decoration-pine focus:outline-hidden focus-visible:ring-2 focus-visible:ring-pine;
     }
 
     /* Multi-line and select variants of .ui-input. */
@@ -51,26 +70,104 @@
     }
 
     .ui-button-quiet {
-        @apply inline-flex h-11 items-center justify-center rounded-md border border-rule bg-white px-5 text-[15px] font-semibold text-pine transition-colors hover:border-pine focus:outline-none focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+        @apply inline-flex h-11 items-center justify-center rounded-md border border-rule bg-white px-5 text-[15px] font-semibold text-pine transition-colors hover:border-pine focus:outline-hidden focus-visible:ring-2 focus-visible:ring-pine focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
     }
 
     .ui-button-danger {
-        @apply inline-flex h-11 items-center justify-center rounded-md border border-red-700/40 bg-white px-5 text-[15px] font-semibold text-red-800 transition-colors hover:border-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
+        @apply inline-flex h-11 items-center justify-center rounded-md border border-red-700/40 bg-white px-5 text-[15px] font-semibold text-red-800 transition-colors hover:border-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
     }
 
-    /* A white surface on the paper background: thin rule, no shadow. */
-    .ui-panel {
-        @apply rounded-lg border border-rule bg-white;
+    /* Buttons: one height scale, an icon and text with a fixed gap. */
+    .ui-button,
+    .ui-button-quiet,
+    .ui-button-danger {
+        @apply gap-2;
     }
 
-    /* Subscriber status, drawn like a desk on the login floor plan: taken (tape) or free (outline). */
-    .ui-desk {
-        @apply inline-block h-2.5 w-4 shrink-0 rounded-[2px] border border-sage;
+
+    .ui-button-danger-solid {
+        @apply inline-flex h-11 items-center justify-center gap-2 rounded-md bg-red-700 px-5 text-[15px] font-semibold text-white transition-colors hover:bg-red-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2;
     }
 
-    .ui-desk-on {
-        @apply border-tape bg-tape;
+    .ui-button-sm {
+        @apply h-9 px-3.5 text-sm;
     }
+
+    /* A square, icon-only button. Always give it a title and an sr-only label. */
+    .ui-icon-button {
+        @apply inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-pine/70 transition-colors hover:border-rule hover:bg-paper hover:text-pine focus:outline-hidden focus-visible:ring-2 focus-visible:ring-pine;
+    }
+
+    .ui-icon-button-danger {
+        @apply text-red-700/80 hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus-visible:ring-red-700;
+    }
+
+    /* The soft square behind a heading icon. */
+    .ui-icon-tile {
+        @apply inline-flex shrink-0 items-center justify-center rounded-lg bg-citrus-soft text-citrus-deep;
+    }
+
+    /* A card: white on paper, a thin rule and the faintest lift. */
+    .ui-card {
+        @apply overflow-hidden rounded-xl border border-rule/80 bg-white shadow-[0_1px_2px_rgba(30,59,53,0.04)];
+    }
+
+    /* Tables: quiet header on a paper tint, rows that light up under the pointer. */
+    .ui-table {
+        @apply min-w-full text-[15px];
+    }
+
+    .ui-table thead tr {
+        @apply bg-paper/70 text-start text-[13px] text-pine/60;
+    }
+
+    .ui-table th {
+        @apply whitespace-nowrap px-5 py-3 text-start font-semibold sm:first:ps-6 sm:last:pe-6;
+    }
+
+    .ui-table td {
+        @apply px-5 py-3.5 align-middle sm:first:ps-6 sm:last:pe-6;
+    }
+
+    .ui-table tbody tr {
+        @apply border-t border-rule/70 transition-colors hover:bg-paper/50;
+    }
+
+    /* Status badges: tone + icon + label. */
+    .ui-badge {
+        @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-semibold leading-none;
+    }
+
+    .ui-badge-leaf {
+        @apply bg-leaf-soft text-leaf;
+    }
+
+    .ui-badge-citrus {
+        @apply bg-citrus-soft text-citrus-deep;
+    }
+
+    .ui-badge-sky {
+        @apply bg-sky-soft text-sky;
+    }
+
+    .ui-badge-ice {
+        @apply bg-ice-soft text-ice;
+    }
+
+    .ui-badge-stone {
+        @apply bg-stone-soft text-stone;
+    }
+
+    .ui-badge-rose {
+        @apply bg-rose-soft text-rose;
+    }
+
+    /* A label + value pair in a details grid. */
+    .ui-meta-label {
+        @apply flex items-center gap-1.5 text-[13px] font-medium text-pine/60;
+    }
+
+
 
     .plan-desk-on {
         animation: plan-desk-fill 420ms ease-out both;
@@ -96,4 +193,42 @@
  */
 :lang(ar) {
     letter-spacing: normal !important;
+}
+
+/*
+ * SweetAlert2 dialogs and toasts in the app's own look (buttonsStyling is off in ui.js).
+ * Unlayered on purpose: SweetAlert2 injects its CSS unlayered at runtime, and layered rules
+ * (@layer components) always lose to unlayered ones, whatever their specificity.
+ */
+body .swal2-popup.ui-swal {
+    @apply rounded-2xl border border-rule/80 p-6 font-sans text-pine;
+}
+
+body .ui-swal .swal2-title {
+    @apply p-0 pt-2 text-xl font-semibold text-pine;
+}
+
+body .ui-swal .swal2-html-container {
+    @apply m-0 mt-2 px-0 text-[15px] leading-relaxed text-pine/75;
+}
+
+body .ui-swal .swal2-actions {
+    @apply mt-6 gap-3;
+}
+
+body .swal2-popup.swal2-toast.ui-toast {
+    @apply rounded-xl border border-rule/80 px-4 py-3 font-sans shadow-lg;
+}
+
+/* Room between the toast's icon and its text; inline-end points at the text in both directions. */
+body .ui-toast .swal2-icon {
+    margin-inline: 0 0.75rem;
+}
+
+body .ui-toast .swal2-title {
+    @apply m-0 text-[15px] font-semibold text-pine;
+}
+
+[x-cloak] {
+    display: none !important;
 }

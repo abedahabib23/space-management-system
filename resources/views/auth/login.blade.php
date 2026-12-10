@@ -3,7 +3,7 @@
     <x-slot:intro>{{ __('Staff accounts only. If you don’t have one yet, ask an admin to add you.') }}</x-slot:intro>
 
     <!-- Session Status -->
-    <x-auth-session-status class="mb-6 rounded-md border border-rule bg-white px-4 py-3 text-pine!" :status="session('status')" />
+    <x-auth-session-status class="mb-6" :status="session('status')" />
 
     <form method="POST" action="{{ route('login') }}" class="space-y-5">
         @csrf
@@ -11,8 +11,11 @@
         <!-- Email Address -->
         <div>
             <label for="email" class="ui-label">{{ __('Email') }}</label>
-            <input id="email" class="ui-input" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" dir="ltr">
-            <x-input-error :messages="$errors->get('email')" class="mt-2 text-red-700!" />
+            <div class="relative" dir="ltr">
+                <x-icon name="mail" class="pointer-events-none absolute start-3 top-1/2 mt-[3px] h-[18px] w-[18px] -translate-y-1/2 text-pine/40" />
+                <input id="email" class="ui-input ps-10" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" dir="ltr">
+            </div>
+            <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
 
         <!-- Password -->
@@ -23,8 +26,11 @@
                     <a class="ui-link" href="{{ route('password.request') }}">{{ __('Forgot password?') }}</a>
                 @endif
             </div>
-            <input id="password" class="ui-input" type="password" name="password" required autocomplete="current-password">
-            <x-input-error :messages="$errors->get('password')" class="mt-2 text-red-700!" />
+            <div class="relative">
+                <x-icon name="lock" class="pointer-events-none absolute start-3 top-1/2 mt-[3px] h-[18px] w-[18px] -translate-y-1/2 text-pine/40" />
+                <input id="password" class="ui-input ps-10" type="password" name="password" required autocomplete="current-password">
+            </div>
+            <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
 
         <!-- Remember Me -->
@@ -33,6 +39,9 @@
             <span class="text-sm text-pine/80">{{ __('Keep me signed in on this computer') }}</span>
         </label>
 
-        <button type="submit" class="ui-button w-full">{{ __('Sign in') }}</button>
+        <button type="submit" class="ui-button w-full">
+            {{ __('Sign in') }}
+            <x-icon name="log-in" class="h-[18px] w-[18px]" />
+        </button>
     </form>
 </x-guest-layout>

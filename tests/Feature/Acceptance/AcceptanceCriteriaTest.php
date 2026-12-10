@@ -11,7 +11,6 @@ use App\Models\Plan;
 use App\Models\Subscriber;
 use App\Models\Subscription;
 use App\Models\SubscriptionFreeze;
-use App\Models\SubscriptionUsage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -59,7 +58,6 @@ class AcceptanceCriteriaTest extends TestCase
             'price' => $price,
             'duration_days' => $days,
             'max_freeze_days' => $maxFreezeDays,
-            'included_hours' => null,
         ]);
     }
 
@@ -201,7 +199,6 @@ class AcceptanceCriteriaTest extends TestCase
                 'price' => '150.00',
                 'duration_days' => 60,
                 'max_freeze_days' => 14,
-                'included_hours' => '',
                 'features' => '',
             ])
             ->assertSessionHasNoErrors()
@@ -581,16 +578,22 @@ class AcceptanceCriteriaTest extends TestCase
             'staff.create' => ['staff.create', false],
             'staff.store' => ['staff.store', true],
             'staff.deactivate' => ['staff.deactivate', true],
+            'staff.activate' => ['staff.activate', true],
+            'staff.destroy' => ['staff.destroy', true],
+            'staff.restore' => ['staff.restore', true],
             'plans.create' => ['plans.create', false],
             'plans.store' => ['plans.store', true],
             'plans.edit' => ['plans.edit', false],
             'plans.update' => ['plans.update', true],
             'plans.activate' => ['plans.activate', true],
             'plans.deactivate' => ['plans.deactivate', true],
+            'plans.destroy' => ['plans.destroy', true],
+            'plans.restore' => ['plans.restore', true],
             'subscribers.activate' => ['subscribers.activate', true],
             'subscribers.deactivate' => ['subscribers.deactivate', true],
+            'subscribers.destroy' => ['subscribers.destroy', true],
+            'subscribers.restore' => ['subscribers.restore', true],
             'subscriptions.cancel' => ['subscriptions.cancel', true],
-            'usages.destroy' => ['usages.destroy', true],
             'payments.void' => ['payments.void', true],
         ];
     }
@@ -612,6 +615,9 @@ class AcceptanceCriteriaTest extends TestCase
                 'password_confirmation' => 'Str0ng-Passw0rd!',
             ]),
             'staff.deactivate' => $this->patch(route('staff.deactivate', $fixtures['otherEmployee'])),
+            'staff.activate' => $this->patch(route('staff.activate', $fixtures['inactiveEmployee'])),
+            'staff.destroy' => $this->delete(route('staff.destroy', $fixtures['otherEmployee'])),
+            'staff.restore' => $this->patch(route('staff.restore', $fixtures['deletedEmployee'])),
             'plans.create' => $this->get(route('plans.create')),
             'plans.store' => $this->post(route('plans.store'), [
                 'name' => 'Brand New Plan',
@@ -628,10 +634,13 @@ class AcceptanceCriteriaTest extends TestCase
             ]),
             'plans.activate' => $this->patch(route('plans.activate', $fixtures['inactivePlan'])),
             'plans.deactivate' => $this->patch(route('plans.deactivate', $fixtures['activePlan'])),
+            'plans.destroy' => $this->delete(route('plans.destroy', $fixtures['activePlan'])),
+            'plans.restore' => $this->patch(route('plans.restore', $fixtures['deletedPlan'])),
             'subscribers.activate' => $this->patch(route('subscribers.activate', $fixtures['inactiveSubscriber'])),
             'subscribers.deactivate' => $this->patch(route('subscribers.deactivate', $fixtures['activeSubscriber'])),
+            'subscribers.destroy' => $this->delete(route('subscribers.destroy', $fixtures['activeSubscriber'])),
+            'subscribers.restore' => $this->patch(route('subscribers.restore', $fixtures['deletedSubscriber'])),
             'subscriptions.cancel' => $this->patch(route('subscriptions.cancel', $fixtures['subscription'])),
-            'usages.destroy' => $this->delete(route('usages.destroy', $fixtures['usage'])),
             'payments.void' => $this->patch(route('payments.void', $fixtures['payment']), ['void_reason' => 'Not allowed.']),
         };
     }
@@ -643,7 +652,7 @@ class AcceptanceCriteriaTest extends TestCase
      */
     private function snapshot(): array
     {
-        return collect(['users', 'plans', 'subscribers', 'subscriptions', 'subscription_usages', 'subscription_freezes', 'payments'])
+        return collect(['users', 'plans', 'subscribers', 'subscriptions', 'subscription_freezes', 'payments'])
             ->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->orderBy('id')->get()->map(fn ($row): array => (array) $row)->all()])
             ->all();
     }
@@ -658,12 +667,15 @@ class AcceptanceCriteriaTest extends TestCase
         $admin = $this->admin();
         $fixtures = [
             'otherEmployee' => $this->employee(),
+            'inactiveEmployee' => User::factory()->employee()->inactive()->create(),
+            'deletedEmployee' => User::factory()->employee()->trashed()->create(),
             'activePlan' => $this->plan(),
             'inactivePlan' => Plan::factory()->inactive()->create(),
+            'deletedPlan' => Plan::factory()->trashed()->create(),
             'activeSubscriber' => Subscriber::factory()->create(),
             'inactiveSubscriber' => Subscriber::factory()->inactive()->create(),
+            'deletedSubscriber' => Subscriber::factory()->trashed()->create(),
             'subscription' => Subscription::factory()->active()->create(),
-            'usage' => SubscriptionUsage::factory()->create(),
             'payment' => Payment::factory()->create(),
         ];
 

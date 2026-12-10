@@ -27,6 +27,8 @@ class RenewSubscriptionTest extends TestCase
 
     private const FROZEN = "This subscription is frozen or has a planned freeze, so it can't be renewed.";
 
+    private const HOURLY = "Hourly subscriptions can't be frozen or renewed. For more time, add a new hourly subscription.";
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -43,7 +45,6 @@ class RenewSubscriptionTest extends TestCase
             'price' => '120.00',
             'duration_days' => 30,
             'max_freeze_days' => 10,
-            'included_hours' => null,
         ], $attributes));
     }
 
@@ -109,7 +110,7 @@ class RenewSubscriptionTest extends TestCase
     public function test_active_subscription_with_seven_days_left_renews_on_the_plans_current_terms(): void
     {
         $employee = User::factory()->employee()->create();
-        $plan = $this->plan(['duration_days' => 60, 'included_hours' => 20]);
+        $plan = $this->plan(['duration_days' => 60]);
         $old = $this->subscription(plan: $plan);
 
         $this->renew($old, $employee)
@@ -126,7 +127,6 @@ class RenewSubscriptionTest extends TestCase
         $this->assertSame('120.00', $renewal->price_snapshot);
         $this->assertSame(60, $renewal->duration_days_snapshot);
         $this->assertSame(10, $renewal->max_freeze_days_snapshot);
-        $this->assertSame(1200, $renewal->included_minutes_snapshot);
         $this->assertSame($employee->id, $renewal->created_by);
 
         // AC-13: the old period and its payment stay as they were.
@@ -387,20 +387,84 @@ class RenewSubscriptionTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // Hours bundle with a pending renewal
+    // Hourly subscriptions (D-36)
     // ---------------------------------------------------------------
 
-    public function test_page_keeps_showing_the_running_hours_bundle_while_its_renewal_awaits_payment(): void
+    /**
+     * A paid hourly subscription today, 10:00–12:00 unless $attributes say otherwise.
+     */
+    private function hourly(string $state, ?Subscriber $subscriber = null, array $attributes = []): Subscription
     {
-        $plan = $this->plan(['included_hours' => 10]);
-        $old = $this->subscription(['included_minutes_snapshot' => 600], plan: $plan);
-        $this->renew($old)->assertSessionHasNoErrors();
+        return Subscription::factory()
+            ->for($subscriber ?? Subscriber::factory()->create())
+            ->hourly()
+            ->{$state}()
+            ->create(array_merge(['starts_on' => '2026-12-09', 'ends_on' => '2026-12-09', 'price_snapshot' => '0.00'], $attributes));
+    }
+
+    #[DataProvider('hourlyStates')]
+    public function test_hourly_subscription_cannot_be_renewed(string $state, array $attributes): void
+    {
+        $this->assertRefused($this->hourly($state, attributes: $attributes), self::HOURLY);
+    }
+
+    /**
+     * @return array<string, array{string, array<string, Carbon>}>
+     */
+    public static function hourlyStates(): array
+    {
+        return [
+            'active' => ['active', []],
+            'expired' => ['expired', ['starts_at' => Carbon::create(2026, 12, 9, 7), 'ends_at' => Carbon::create(2026, 12, 9, 9)]],
+        ];
+    }
+
+    #[DataProvider('dayStatesNextToHourly')]
+    public function test_newer_hourly_subscription_neither_takes_nor_blocks_the_renewal_of_a_day_based_one(string $state, array $dates, string $hourlyState, array $hourlyAttributes): void
+    {
+        $subscriber = Subscriber::factory()->create();
+        $day = $this->subscription($dates, $state, $subscriber);
+        $hourly = $this->hourly($hourlyState, $subscriber, $hourlyAttributes);
+
+        $this->actingAs(User::factory()->employee()->create())
+            ->get(route('subscribers.show', $subscriber))
+            ->assertOk()
+            ->assertViewHas('renewalRefusals', fn (array $refusals): bool => array_key_exists($day->id, $refusals) && $refusals[$day->id] === null && ! array_key_exists($hourly->id, $refusals))
+            ->assertSee(route('subscriptions.renew', $day))
+            ->assertDontSee(route('subscriptions.renew', $hourly));
+
+        $this->renew($day)->assertSessionHasNoErrors();
+
+        $this->assertSame(SubscriptionStatus::PendingPayment, $this->renewalOf($day)->status);
+    }
+
+    /**
+     * @return array<string, array{string, array<string, string>, string, array<string, Carbon>}>
+     */
+    public static function dayStatesNextToHourly(): array
+    {
+        return [
+            'active day-based, active hourly' => ['active', [], 'active', []],
+            'expired day-based, expired hourly' => [
+                'expired', ['starts_on' => '2026-11-01', 'ends_on' => '2026-11-30'],
+                'expired', ['starts_at' => Carbon::create(2026, 12, 9, 7), 'ends_at' => Carbon::create(2026, 12, 9, 9)],
+            ],
+        ];
+    }
+
+    public function test_day_based_subscription_whose_plan_became_hourly_cannot_be_renewed(): void
+    {
+        $plan = $this->plan();
+        $old = $this->subscription(plan: $plan);
+        // Only possible for data from before the unit lock (D-37).
+        $plan->forceFill(['duration_unit' => 'hours', 'duration_hours' => 2, 'duration_days' => 1, 'max_freeze_days' => 0])->save();
 
         $this->actingAs(User::factory()->employee()->create())
             ->get(route('subscribers.show', $old->subscriber_id))
             ->assertOk()
-            ->assertViewHas('hourBundle', fn (?Subscription $bundle): bool => $bundle?->id === $old->id)
-            ->assertSee(route('subscriptions.usages.store', $old));
+            ->assertDontSee(route('subscriptions.renew', $old));
+
+        $this->assertRefused($old, self::HOURLY);
     }
 
     // ---------------------------------------------------------------

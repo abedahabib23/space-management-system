@@ -40,9 +40,10 @@ class SubscriptionController extends Controller
                 ->withErrors(['subscription' => $refusal]);
         }
 
-        $plans = $this->planService->activeOptions();
+        $dayPlansBlocked = $this->subscriptionService->blocksDayPlans($subscriber);
+        $plans = $this->planService->activeOptions($dayPlansBlocked);
 
-        return view('subscriptions.create', compact('subscriber', 'plans'));
+        return view('subscriptions.create', compact('subscriber', 'plans', 'dayPlansBlocked'));
     }
 
     public function store(StoreSubscriptionRequest $request, Subscriber $subscriber): RedirectResponse

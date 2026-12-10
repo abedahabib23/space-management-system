@@ -30,6 +30,10 @@ class RenewalService
      */
     public function refusal(Subscription $subscription, Subscriber $loaded): ?string
     {
+        if ($subscription->isHourly()) {
+            return __("Hourly subscriptions can't be frozen or renewed. For more time, add a new hourly subscription.");
+        }
+
         $hasFreeze = $subscription->freezes->contains(fn (SubscriptionFreeze $freeze): bool => in_array($freeze->status, FreezeStatus::open(), true));
 
         if ($subscription->status === SubscriptionStatus::Frozen || $hasFreeze) {
@@ -53,7 +57,8 @@ class RenewalService
 
         // Only the newest period may be renewed: an older expired one would fork the chain.
         $hasNewer = $loaded->subscriptions->contains(fn (Subscription $other): bool => $other->id > $subscription->id
-            && $other->status !== SubscriptionStatus::Cancelled);
+            && $other->status !== SubscriptionStatus::Cancelled
+            && ! $other->isHourly());
 
         if ($hasNewer) {
             return __('Only the latest period can be renewed.');
@@ -66,7 +71,8 @@ class RenewalService
         }
 
         $hasOtherCurrent = $loaded->subscriptions->contains(fn (Subscription $other): bool => $other->id !== $subscription->id
-            && in_array($other->status, SubscriptionStatus::blocking(), true));
+            && in_array($other->status, SubscriptionStatus::blocking(), true)
+            && ! $other->isHourly());
 
         if ($hasOtherCurrent) {
             return __('This subscriber already has a current subscription (awaiting payment, scheduled, active or frozen).');
@@ -76,8 +82,14 @@ class RenewalService
             return __('This subscriber is inactive.');
         }
 
-        if (! $subscription->plan->is_active) {
+        // A deleted plan can't be renewed either (D-25); renew() only finds active, not deleted, plans.
+        if ($subscription->plan->trashed() || ! $subscription->plan->is_active) {
             return __('This plan is no longer active. Add a new subscription on an active plan once this one ends.');
+        }
+
+        // The plan was switched to hours since this period started: a renewal would be hourly (D-36).
+        if ($subscription->plan->isHourly()) {
+            return __("Hourly subscriptions can't be frozen or renewed. For more time, add a new hourly subscription.");
         }
 
         $owed = $this->payments->remainingForSubscriber($loaded);
@@ -94,12 +106,14 @@ class RenewalService
     /**
      * The renewal refusal (or null) of each subscription that may be renewed, by id:
      * the active and frozen ones, and the newest expired one that wasn't renewed.
+     * Hourly subscriptions are never renewed (D-36), so they never take these places.
      *
      * @return array<int, ?string>
      */
     public function options(Subscriber $loaded): array
     {
-        $candidates = $loaded->subscriptions->filter(fn (Subscription $subscription): bool => in_array($subscription->status, [SubscriptionStatus::Active, SubscriptionStatus::Frozen], true));
+        $candidates = $loaded->subscriptions->filter(fn (Subscription $subscription): bool => ! $subscription->isHourly()
+            && in_array($subscription->status, [SubscriptionStatus::Active, SubscriptionStatus::Frozen], true));
 
         $renewedIds = $loaded->subscriptions
             ->filter(fn (Subscription $subscription): bool => $subscription->previous_subscription_id !== null && $subscription->status !== SubscriptionStatus::Cancelled)
@@ -108,6 +122,7 @@ class RenewalService
 
         // The subscriptions are loaded newest first.
         $expired = $loaded->subscriptions->first(fn (Subscription $subscription): bool => $subscription->status === SubscriptionStatus::Expired
+            && ! $subscription->isHourly()
             && ! in_array($subscription->id, $renewedIds, true));
 
         if ($expired !== null) {
@@ -146,6 +161,12 @@ class RenewalService
             if ($plan === null) {
                 throw ValidationException::withMessages([
                     'renewal' => __('This plan is no longer active. Add a new subscription on an active plan once this one ends.'),
+                ])->errorBag($errorBag);
+            }
+
+            if ($plan->isHourly()) {
+                throw ValidationException::withMessages([
+                    'renewal' => __("Hourly subscriptions can't be frozen or renewed. For more time, add a new hourly subscription."),
                 ])->errorBag($errorBag);
             }
 

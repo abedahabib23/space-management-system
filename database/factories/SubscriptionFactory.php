@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\PlanDurationUnit;
 use App\Enums\SubscriptionStatus;
 use App\Models\Plan;
 use App\Models\Subscriber;
@@ -28,7 +29,7 @@ class SubscriptionFactory extends Factory
             'price_snapshot' => '50.00',
             'duration_days_snapshot' => 30,
             'max_freeze_days_snapshot' => 7,
-            'included_minutes_snapshot' => null,
+            'duration_unit_snapshot' => PlanDurationUnit::Days,
             'starts_on' => today(),
             'ends_on' => today()->addDays(29),
             'status' => SubscriptionStatus::PendingPayment,
@@ -36,18 +37,25 @@ class SubscriptionFactory extends Factory
     }
 
     /**
-     * Indicate that the subscription is paid and starts later.
+     * Indicate that the subscription is hourly: today from 10:00 to 12:00 (D-34).
      */
-    /**
-     * An hours bundle with the given hours (stored as minutes).
-     */
-    public function hourBundle(int $hours = 10): static
+    public function hourly(): static
     {
         return $this->state(fn (array $attributes) => [
-            'included_minutes_snapshot' => $hours * 60,
+            'duration_unit_snapshot' => PlanDurationUnit::Hours,
+            'duration_hours_snapshot' => 2,
+            'duration_days_snapshot' => 1,
+            'max_freeze_days_snapshot' => 0,
+            'starts_on' => today(),
+            'ends_on' => today(),
+            'starts_at' => today()->setTime(10, 0),
+            'ends_at' => today()->setTime(12, 0),
         ]);
     }
 
+    /**
+     * Indicate that the subscription is paid and starts later.
+     */
     public function scheduled(): static
     {
         return $this->state(fn (array $attributes) => [

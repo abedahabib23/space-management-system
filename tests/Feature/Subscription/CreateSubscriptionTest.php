@@ -226,7 +226,7 @@ class CreateSubscriptionTest extends TestCase
         $this->actingAs($employee)
             ->get(route('subscribers.show', $subscriber))
             ->assertOk()
-            ->assertDontSee(route('subscribers.subscriptions.create', $subscriber));
+            ->assertDontSee("\$dispatch('open-subscription-form')", false);
     }
 
     // ---------------------------------------------------------------
@@ -256,47 +256,6 @@ class CreateSubscriptionTest extends TestCase
         $this->assertSame(30, $subscription->duration_days_snapshot);
         $this->assertSame(5, $subscription->max_freeze_days_snapshot);
         $this->assertSame('2027-01-07', $subscription->ends_on->format('Y-m-d'));
-    }
-
-    // ---------------------------------------------------------------
-    // Hours bundle snapshot
-    // ---------------------------------------------------------------
-
-    public function test_hours_bundle_plan_is_copied_as_minutes_and_day_plan_has_none(): void
-    {
-        $bundleSubscriber = Subscriber::factory()->create();
-        $daySubscriber = Subscriber::factory()->create();
-        $bundle = $this->plan(['included_hours' => 10]);
-        $dayPlan = $this->plan();
-
-        $this->store($bundleSubscriber, ['plan_id' => $bundle->id, 'starts_on' => '2026-12-09'])->assertSessionHasNoErrors();
-        $this->store($daySubscriber, ['plan_id' => $dayPlan->id, 'starts_on' => '2026-12-09', 'included_minutes_snapshot' => 999])
-            ->assertSessionHasNoErrors();
-
-        $this->assertSame(600, $bundleSubscriber->subscriptions()->sole()->included_minutes_snapshot);
-        $this->assertNull($daySubscriber->subscriptions()->sole()->included_minutes_snapshot);
-    }
-
-    public function test_changing_the_plans_hours_later_leaves_the_minutes_snapshot(): void
-    {
-        $subscriber = Subscriber::factory()->create();
-        $plan = $this->plan(['name' => 'Bundle', 'included_hours' => 10]);
-
-        $this->store($subscriber, ['plan_id' => $plan->id, 'starts_on' => '2026-12-09'])->assertSessionHasNoErrors();
-
-        $this->actingAs(User::factory()->admin()->create())
-            ->put(route('plans.update', $plan), [
-                'name' => 'Bundle',
-                'price' => '120.50',
-                'duration_days' => 30,
-                'max_freeze_days' => 5,
-                'included_hours' => 40,
-                'features' => null,
-            ])
-            ->assertSessionHasNoErrors();
-        $this->assertSame(40, $plan->fresh()->included_hours);
-
-        $this->assertSame(600, Subscription::sole()->included_minutes_snapshot);
     }
 
     // ---------------------------------------------------------------
@@ -345,7 +304,7 @@ class CreateSubscriptionTest extends TestCase
         $this->actingAs($employee)
             ->get(route('subscribers.show', $subscriber))
             ->assertOk()
-            ->assertDontSee(route('subscribers.subscriptions.create', $subscriber));
+            ->assertDontSee("\$dispatch('open-subscription-form')", false);
 
         $this->actingAs($employee)
             ->get(route('subscribers.subscriptions.create', $subscriber))
@@ -371,7 +330,7 @@ class CreateSubscriptionTest extends TestCase
         $this->actingAs($employee)
             ->get(route('subscribers.show', $subscriber))
             ->assertOk()
-            ->assertSee(route('subscribers.subscriptions.create', $subscriber));
+            ->assertSee("\$dispatch('open-subscription-form')", false);
 
         $this->store($subscriber, ['plan_id' => $plan->id, 'starts_on' => '2026-12-09'], $employee)
             ->assertSessionHasNoErrors()
@@ -396,7 +355,7 @@ class CreateSubscriptionTest extends TestCase
             ->get(route('subscribers.show', $subscriber))
             ->assertOk()
             ->assertSee($owed)
-            ->assertDontSee(route('subscribers.subscriptions.create', $subscriber));
+            ->assertDontSee("\$dispatch('open-subscription-form')", false);
 
         $this->actingAs($employee)
             ->get(route('subscribers.subscriptions.create', $subscriber))

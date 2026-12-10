@@ -46,7 +46,10 @@ class SubscriptionsTableTest extends TestCase
             'price_snapshot',
             'duration_days_snapshot',
             'max_freeze_days_snapshot',
-            'included_minutes_snapshot',
+            'duration_unit_snapshot',
+            'duration_hours_snapshot',
+            'starts_at',
+            'ends_at',
             'starts_on',
             'ends_on',
             'status',
@@ -60,6 +63,27 @@ class SubscriptionsTableTest extends TestCase
         DB::table('subscriptions')->insert($this->row(['status' => 'frozen']));
 
         $this->assertDatabaseHas('subscriptions', ['status' => 'frozen']);
+    }
+
+    public function test_new_subscriptions_default_to_day_based_without_hours_or_times(): void
+    {
+        DB::table('subscriptions')->insert($this->row());
+
+        $this->assertDatabaseHas('subscriptions', [
+            'duration_unit_snapshot' => 'days',
+            'duration_hours_snapshot' => null,
+            'starts_at' => null,
+            'ends_at' => null,
+        ]);
+    }
+
+    public function test_unknown_duration_unit_snapshot_is_rejected_by_the_database(): void
+    {
+        $row = $this->row(['duration_unit_snapshot' => 'weeks']);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('subscriptions')->insert($row);
     }
 
     public function test_unknown_status_is_rejected_by_the_database(): void
@@ -78,5 +102,12 @@ class SubscriptionsTableTest extends TestCase
         $this->expectException(QueryException::class);
 
         DB::table('subscriptions')->insert($row);
+    }
+
+    public function test_the_removed_hours_bundle_left_no_columns_or_table(): void
+    {
+        $this->assertFalse(Schema::hasColumn('plans', 'included_hours'));
+        $this->assertFalse(Schema::hasColumn('subscriptions', 'included_minutes_snapshot'));
+        $this->assertFalse(Schema::hasTable('subscription_usages'));
     }
 }

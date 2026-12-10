@@ -164,6 +164,22 @@ class FreezeSubscriptionTest extends TestCase
         $this->assertSame(0, SubscriptionFreeze::count());
     }
 
+    public function test_hourly_subscription_cannot_be_frozen(): void
+    {
+        // Today 10:00–12:00, running now (D-36).
+        $subscription = Subscription::factory()->hourly()->active()->create();
+
+        $this->assertRefused(
+            $this->freeze($subscription, ['starts_on' => '2026-12-09', 'ends_on' => '2026-12-09']),
+            $subscription,
+            'freeze',
+            "Hourly subscriptions can't be frozen or renewed. For more time, add a new hourly subscription."
+        );
+
+        $this->assertSame(0, SubscriptionFreeze::count());
+        $this->assertSame(SubscriptionStatus::Active, $subscription->fresh()->status);
+    }
+
     // ---------------------------------------------------------------
     // Refusals: dates
     // ---------------------------------------------------------------

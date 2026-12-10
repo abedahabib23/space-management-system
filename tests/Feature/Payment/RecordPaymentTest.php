@@ -134,6 +134,40 @@ class RecordPaymentTest extends TestCase
         ];
     }
 
+    #[DataProvider('hourlyPeriods')]
+    public function test_full_payment_of_an_hourly_subscription_sets_its_status_by_the_time_and_keeps_its_period(string $from, string $to, SubscriptionStatus $status): void
+    {
+        $subscription = Subscription::factory()->hourly()->create([
+            'price_snapshot' => '50.00',
+            'starts_at' => Carbon::parse('2026-12-09 '.$from),
+            'ends_at' => Carbon::parse('2026-12-09 '.$to),
+        ]);
+
+        $this->record($subscription)->assertSessionHasNoErrors();
+
+        $subscription->refresh();
+        $this->assertSame($status, $subscription->status);
+        $this->assertSame('2026-12-09 '.$from, $subscription->starts_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-09 '.$to, $subscription->ends_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-09', $subscription->starts_on->format('Y-m-d'));
+    }
+
+    /**
+     * Now is 10:00.
+     *
+     * @return array<string, array{string, string, SubscriptionStatus}>
+     */
+    public static function hourlyPeriods(): array
+    {
+        return [
+            'paid before its start' => ['14:00', '16:00', SubscriptionStatus::Scheduled],
+            'paid at its start' => ['10:00', '12:00', SubscriptionStatus::Active],
+            'paid while it runs' => ['09:00', '11:00', SubscriptionStatus::Active],
+            'paid at its end' => ['08:00', '10:00', SubscriptionStatus::Expired],
+            'paid after its end' => ['07:00', '09:00', SubscriptionStatus::Expired],
+        ];
+    }
+
     // ---------------------------------------------------------------
     // Refusals by the service
     // ---------------------------------------------------------------

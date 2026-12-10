@@ -130,6 +130,23 @@ class FreezeRenewalPageTest extends TestCase
             ->assertSee('This subscription already has an open renewal.');
     }
 
+    public function test_hourly_subscription_gets_no_freeze_or_renewal_card(): void
+    {
+        $subscriber = Subscriber::factory()->create();
+        $day = $this->paid($subscriber, 'active', ['starts_on' => '2026-11-30', 'ends_on' => '2026-12-29']);
+        // Today 10:00–12:00, running now (D-36).
+        $hourly = Subscription::factory()->for($subscriber)->hourly()->active()->create(['price_snapshot' => '0.00']);
+
+        $this->show($subscriber)
+            ->assertViewHas('freezeRefusals', fn (array $refusals): bool => array_keys($refusals) === [$day->id])
+            ->assertViewHas('renewalRefusals', fn (array $refusals): bool => array_keys($refusals) === [$day->id])
+            ->assertSee(route('subscriptions.freezes.store', $day))
+            ->assertDontSee(route('subscriptions.freezes.store', $hourly))
+            ->assertDontSee(route('subscriptions.renew', $hourly))
+            ->assertDontSee("Hourly subscriptions can't be frozen or renewed.")
+            ->assertSee('<span dir="ltr">2026-12-09 10:00–12:00</span>', false);
+    }
+
     public function test_section_renders_in_arabic(): void
     {
         app()->setLocale('ar');
